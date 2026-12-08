@@ -4,7 +4,7 @@ import { firstName, formatBRL } from "@/lib/text";
 import type { AdminGiftNotice } from "@/lib/types";
 import { query } from "./db";
 import { emailConfig, emailLayout, escapeHtml, sendMail } from "./email";
-import { createCheckout, getOrder } from "./pagbank";
+import { createCheckout, getLegacyNotification, getOrder, type CardOrder } from "./pagbank";
 
 export type GiftNoticeInput = { giftId: string; name: string; email: string; message: string | null };
 
@@ -134,8 +134,8 @@ export async function startCardGift(input: GiftNoticeInput, siteUrl: string) {
  * Consulta o pedido direto no PagBank e atualiza o presente.
  * Chamado pelo webhook; repetir é seguro (e-mails saem uma vez só).
  */
-export async function syncCardPayment(orderId: string) {
-  const o = await getOrder(orderId);
+export async function syncCardPayment(orderId: string, preloaded?: CardOrder) {
+  const o = preloaded ?? (await getOrder(orderId));
   if (!o.reference || !/^[0-9a-f-]{36}$/i.test(o.reference)) return null;
   const [row] = await query<Row>(`select * from gift_notices where id = $1 and method = 'card'`, [o.reference]);
   if (!row) return null;
@@ -152,6 +152,12 @@ export async function syncCardPayment(orderId: string) {
     return { ...row, status: "rejected" as const };
   }
   return row;
+}
+
+/** Aviso do checkout clássico do PagSeguro (notificationCode). */
+export async function syncLegacyNotification(notificationCode: string) {
+  const o = await getLegacyNotification(notificationCode);
+  return syncCardPayment(o.id, o);
 }
 
 /** Situação de um presente no cartão, para a tela de volta do checkout. */

@@ -79,6 +79,41 @@ suite("Avisos de presente (banco real)", async () => {
     }
   });
 
+  it("cartão (PagSeguro clássico): aviso por notificationCode confere na API", async () => {
+    process.env.PAGBANK_TOKEN = "TEST-token";
+    process.env.PAGBANK_EMAIL = "loja@example.com";
+    const gift = wedding.gifts.items[2];
+    let form = new URLSearchParams();
+    let ref = "";
+    let status = 1;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      expect(url).toContain("email=loja%40example.com");
+      if (url.includes("/v2/checkout")) {
+        form = new URLSearchParams(String(init?.body));
+        return new Response("<?xml version=\"1.0\"?><checkout><code>ABC123</code><date>x</date></checkout>");
+      }
+      return new Response(
+        `<transaction><code>TX-1</code><reference>${ref}</reference><status>${status}</status><grossAmount>${gift.price.toFixed(2)}</grossAmount></transaction>`,
+      );
+    });
+    try {
+      const started = await gifts.startCardGift({ giftId: gift.id, name: "Rita Lopes", email: "rita@example.com", message: null }, "https://site.test");
+      ref = started!.id;
+      expect(started!.url).toBe("https://pagseguro.uol.com.br/v2/checkout/payment.html?code=ABC123");
+      expect(form.get("itemAmount1")).toBe(gift.price.toFixed(2));
+      expect(form.get("reference")).toBe(ref);
+      await gifts.syncLegacyNotification("AAAA-BBBB-CCCC-DDDD-EEEE");
+      expect((await gifts.cardGiftStatus(ref))!.status).toBe("pending");
+      status = 3;
+      await gifts.syncLegacyNotification("AAAA-BBBB-CCCC-DDDD-EEEE");
+      expect((await gifts.cardGiftStatus(ref))!.status).toBe("approved");
+    } finally {
+      vi.unstubAllGlobals();
+      delete process.env.PAGBANK_TOKEN;
+      delete process.env.PAGBANK_EMAIL;
+    }
+  });
+
   it("noivos podem excluir um aviso", async () => {
     const gift = wedding.gifts.items[0];
     const r = await gifts.recordGiftNotice({ giftId: gift.id, name: "Teste da Silva", email: "t@example.com", message: null });
