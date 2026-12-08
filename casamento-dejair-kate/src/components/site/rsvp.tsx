@@ -1,0 +1,471 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { wedding } from "@/config/wedding";
+import { firstName } from "@/lib/text";
+import type { PublicInvite, RsvpResult } from "@/lib/types";
+import { Hibiscus, Monstera, PalmFrond, Plumeria, Sunburst } from "@/components/botanicals/botanicals";
+import { CalendarButton } from "./calendar-button";
+
+type Stage =
+  | { kind: "search" }
+  | { kind: "form"; invite: PublicInvite }
+  | { kind: "done"; invite: PublicInvite; result: RsvpResult };
+
+type Answer = { attending: boolean | null; name: string };
+
+async function post<T>(url: string, body: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string; code?: string }> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: data.error ?? "Não foi possível concluir. Tente novamente.", code: data.code };
+    return { ok: true, data: data as T };
+  } catch {
+    return { ok: false, error: "Sem conexão com a internet. Verifique sua rede e tente novamente." };
+  }
+}
+
+function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString("pt-BR", {
+    timeZone: wedding.date.timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function joinNames(names: string[]) {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
+export function Rsvp() {
+  const [stage, setStage] = useState<Stage>({ kind: "search" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const focusPanel = () => {
+    requestAnimationFrame(() => {
+      panelRef.current?.focus({ preventScroll: true });
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const lookup = useCallback(async (body: { token: string } | { name: string; code: string; website: string }) => {
+    setBusy(true);
+    setError(null);
+    const res = await post<{ invite: PublicInvite }>("/api/rsvp/lookup", body);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setStage({ kind: "form", invite: res.data.invite });
+    focusPanel();
+  }, []);
+
+  // Link individual: https://site/#convite=TOKEN
+  useEffect(() => {
+    const m = window.location.hash.match(/^#convite=([A-Za-z0-9_-]{22,64})$/);
+    if (!m) return;
+    // Remove o token da barra de endereço (não fica em prints nem no histórico)
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}#confirmar`);
+    document.getElementById("confirmar")?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void lookup({ token: m[1] });
+  }, [lookup]);
+
+  return (
+    <section id="confirmar" aria-labelledby="rsvp-titulo" className="relative isolate overflow-hidden bg-folha px-5 py-24 text-paper sm:px-10 sm:py-32">
+      {/* Moldura botânica */}
+      <PalmFrond fill="#2a5e4a" rib="#336f57" className="pointer-events-none absolute -left-32 -top-16 w-[36rem] rotate-[24deg]" />
+      <Monstera fill="#2a5e4a" vein="#1f4a3a" className="pointer-events-none absolute -right-24 bottom-10 w-80 -rotate-[40deg]" />
+      <Hibiscus className="sway-slow pointer-events-none absolute right-[6%] top-16 hidden w-28 sm:block" style={{ ["--origin" as string]: "50% 50%" }} />
+      <Hibiscus
+        petal="var(--color-papaia)"
+        shade="var(--color-papaia-deep)"
+        eye="#8a2a0a"
+        className="pointer-events-none absolute bottom-24 left-[4%] hidden w-20 rotate-45 md:block"
+      />
+      <Plumeria className="pointer-events-none absolute right-[16%] top-36 hidden w-10 sm:block" />
+
+      <div className="relative mx-auto max-w-3xl">
+        <div className="text-center">
+          <p className="kicker reveal text-manga">Confirmação de presença</p>
+          <h2 id="rsvp-titulo" className="reveal display-soft mt-3 text-[clamp(2.8rem,10vw,5.4rem)] leading-[0.95]">
+            Confirme sua <em className="text-manga">presença</em>
+          </h2>
+          <p className="reveal mx-auto mt-5 max-w-xl text-[1.05rem] text-paper/80">
+            A lista é fechada: só é possível confirmar as pessoas do seu convite. Responda até{" "}
+            <strong className="font-semibold text-paper">{wedding.rsvpDeadline.long}</strong>.
+          </p>
+        </div>
+
+        {/* Bilhete de papel */}
+        <div
+          ref={panelRef}
+          tabIndex={-1}
+          className="reveal relative mt-12 scroll-mt-24 bg-paper text-ink shadow-[0_40px_80px_-40px_rgba(0,0,0,.6)] outline-none"
+        >
+          <div aria-hidden className="absolute inset-x-0 -top-[9px] h-[10px] bg-[radial-gradient(circle_at_9px_0,transparent_7px,var(--color-paper)_7.5px)] bg-[length:18px_10px] bg-repeat-x" />
+          <div className="px-5 py-9 sm:px-12 sm:py-12">
+            {stage.kind === "search" && <SearchForm busy={busy} error={error} onSubmit={lookup} />}
+            {stage.kind === "form" && (
+              <AnswerForm
+                invite={stage.invite}
+                onBack={() => {
+                  setStage({ kind: "search" });
+                  setError(null);
+                }}
+                onDone={(invite, result) => {
+                  setStage({ kind: "done", invite, result });
+                  focusPanel();
+                }}
+              />
+            )}
+            {stage.kind === "done" && (
+              <Success
+                result={stage.result}
+                onEdit={() => {
+                  setStage({ kind: "form", invite: stage.invite });
+                  focusPanel();
+                }}
+              />
+            )}
+          </div>
+          <div aria-hidden className="absolute inset-x-0 -bottom-[9px] h-[10px] rotate-180 bg-[radial-gradient(circle_at_9px_0,transparent_7px,var(--color-paper)_7.5px)] bg-[length:18px_10px] bg-repeat-x" />
+        </div>
+
+        <p className="mx-auto mt-10 max-w-xl text-center text-[0.85rem] leading-relaxed text-paper/75">
+          Seus dados são usados apenas para organizar a lista de convidados desta celebração.{" "}
+          <Link href="/privacidade" className="ink-link text-paper/80">
+            Política de privacidade
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function SearchForm({
+  busy,
+  error,
+  onSubmit,
+}: {
+  busy: boolean;
+  error: string | null;
+  onSubmit: (b: { name: string; code: string; website: string }) => void;
+}) {
+  const id = useId();
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    onSubmit({
+      name: String(fd.get("name") ?? ""),
+      code: String(fd.get("code") ?? ""),
+      website: String(fd.get("website") ?? ""),
+    });
+  };
+  return (
+    <form onSubmit={submit} noValidate={false} aria-describedby={error ? `${id}-err` : undefined}>
+      <div className="flex items-start gap-4">
+        <Sunburst className="mt-1 size-8 shrink-0" />
+        <div>
+          <h3 className="font-display text-[1.7rem] leading-tight">Encontre seu convite</h3>
+          <p className="mt-1 text-ink-soft">
+            Digite seu nome e o código que veio no convite. Se você recebeu um link individual, basta abri-lo.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-5 sm:grid-cols-[1.4fr_1fr]">
+        <label className="block">
+          <span className="mb-2 block text-[0.92rem] font-semibold">Seu nome completo</span>
+          <input
+            name="name"
+            required
+            minLength={2}
+            maxLength={120}
+            autoComplete="name"
+            autoCapitalize="words"
+            enterKeyHint="next"
+            className="field"
+            placeholder="Ex.: Maria da Silva"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-2 block text-[0.92rem] font-semibold">Código do convite</span>
+          <input
+            name="code"
+            required
+            minLength={8}
+            maxLength={12}
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="field font-mono uppercase tracking-[0.18em]"
+            placeholder="XXXX-XXXX"
+          />
+        </label>
+      </div>
+      {/* Campo-isca para robôs (invisível para pessoas) */}
+      <div aria-hidden className="absolute left-[-9999px] h-px w-px overflow-hidden">
+        <label>
+          Site
+          <input name="website" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
+
+      {error && (
+        <p id={`${id}-err`} role="alert" className="mt-6 border-l-[3px] border-hibisco bg-blush/60 px-4 py-3 text-[0.98rem] text-ink">
+          {error}
+          {wedding.contact && (
+            <>
+              {" "}
+              <a className="ink-link font-semibold text-hibisco-deep" href={`https://wa.me/${wedding.contact.whatsapp}`} target="_blank" rel="noopener noreferrer">
+                {wedding.contact.label}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+
+      <button type="submit" disabled={busy} className="btn mt-8 w-full sm:w-auto">
+        {busy ? "Procurando…" : "Buscar meu convite"}
+      </button>
+    </form>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function AnswerForm({
+  invite,
+  onBack,
+  onDone,
+}: {
+  invite: PublicInvite;
+  onBack: () => void;
+  onDone: (invite: PublicInvite, result: RsvpResult) => void;
+}) {
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
+    Object.fromEntries(
+      invite.guests.map((g) => [
+        g.id,
+        { attending: g.status === "pending" ? null : g.status === "attending", name: g.isCompanion ? (g.name ?? "") : "" },
+      ]),
+    ),
+  );
+  const [message, setMessage] = useState(invite.message ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const companionLabel = (i: number) => {
+    const host = invite.guests.find((g) => !g.isCompanion)?.name;
+    return host ? `Acompanhante de ${firstName(host)}` : `Acompanhante ${i + 1}`;
+  };
+
+  const set = (id: string, patch: Partial<Answer>) => setAnswers((a) => ({ ...a, [id]: { ...a[id], ...patch } }));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const missing = invite.guests.find((g) => answers[g.id].attending === null);
+    if (missing) {
+      setError(`Falta responder por ${missing.name ?? "acompanhante"}.`);
+      return;
+    }
+    const noName = invite.guests.find((g) => g.isCompanion && answers[g.id].attending && !answers[g.id].name.trim());
+    if (noName) {
+      setError("Informe o nome do(a) acompanhante que irá.");
+      return;
+    }
+    setBusy(true);
+    const res = await post<{ result: RsvpResult; invite: PublicInvite }>("/api/rsvp/submit", {
+      answers: invite.guests.map((g) => ({
+        guestId: g.id,
+        attending: answers[g.id].attending,
+        ...(g.isCompanion ? { name: answers[g.id].name.trim() } : {}),
+      })),
+      message: message.trim() || undefined,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      if (res.code === "session") setExpired(true);
+      return;
+    }
+    onDone(res.data.invite, res.data.result);
+  };
+
+  const greeting = invite.guests.length === 1 ? `Olá, ${firstName(invite.guests[0].name)}!` : `Olá, ${invite.label}!`;
+
+  return (
+    <form onSubmit={submit}>
+      <p className="kicker text-papaia-deep">Convite encontrado</p>
+      <h3 className="display-soft mt-2 text-[2.1rem] leading-tight">{greeting}</h3>
+      <p className="mt-2 text-ink-soft">
+        {invite.guests.length === 1
+          ? "Seu convite é individual. Conte pra gente se você vai:"
+          : `Este convite é para ${invite.guests.length} pessoas. Responda por cada uma:`}
+      </p>
+
+      {invite.lastResponseAt && (
+        <p className="mt-4 flex items-center gap-2 bg-manga-soft/70 px-3 py-2 text-[0.92rem] text-ink-soft">
+          <Sunburst className="size-3.5 shrink-0" />
+          Resposta registrada em {formatDateTime(invite.lastResponseAt)}.{" "}
+          {invite.locked ? "O prazo para alterações terminou." : `Você pode alterar até ${wedding.rsvpDeadline.label}.`}
+        </p>
+      )}
+
+      <fieldset disabled={invite.locked || busy} className="mt-7">
+        <legend className="sr-only">Presença de cada pessoa</legend>
+        <ul className="divide-y divide-dashed divide-ink/20 border-y border-dashed border-ink/20">
+          {invite.guests.map((g, i) => {
+            const a = answers[g.id];
+            const label = g.isCompanion ? companionLabel(i) : g.name!;
+            return (
+              <li key={g.id} className="py-5">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-display text-[1.3rem] leading-tight">{label}</p>
+                    {g.isCompanion && <p className="text-[0.88rem] text-ink-mute">Vaga de acompanhante liberada pelos noivos</p>}
+                  </div>
+                  <div role="radiogroup" aria-label={`Presença de ${label}`} className="grid grid-cols-2 gap-2 sm:w-64">
+                    {[
+                      { v: true, t: "Vou", on: "bg-folha text-paper border-folha" },
+                      { v: false, t: "Não poderei", on: "bg-ink text-paper border-ink" },
+                    ].map((o) => {
+                      const checked = a.attending === o.v;
+                      return (
+                        <label
+                          key={o.t}
+                          className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 border-[1.5px] px-3 text-center text-[0.95rem] font-semibold transition-colors duration-200 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-hibisco ${
+                            checked ? o.on : "border-ink/25 text-ink-soft hover:border-ink/60"
+                          }`}
+                          style={{ borderRadius: "3px 5px 3px 6px" }}
+                        >
+                          <input
+                            type="radio"
+                            name={`g-${g.id}`}
+                            className="sr-only"
+                            checked={checked}
+                            onChange={() => set(g.id, { attending: o.v })}
+                          />
+                          {checked && o.v && (
+                            <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden>
+                              <path d="M1.5 6.5 L5 10 L12.5 1.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                          {o.t}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                {g.isCompanion && a.attending && (
+                  <label className="mt-4 block">
+                    <span className="mb-2 block text-[0.92rem] font-semibold">Nome do(a) acompanhante</span>
+                    <input
+                      className="field"
+                      value={a.name}
+                      maxLength={80}
+                      autoCapitalize="words"
+                      onChange={(e) => set(g.id, { name: e.target.value })}
+                      placeholder="Nome completo"
+                      required
+                    />
+                  </label>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        <label className="mt-7 block">
+          <span className="mb-2 block text-[0.92rem] font-semibold">
+            Recado para os noivos <span className="font-normal text-ink-mute">(opcional)</span>
+          </span>
+          <textarea
+            className="field min-h-28 resize-y"
+            maxLength={500}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Restrição alimentar, um carinho, uma lembrança…"
+          />
+        </label>
+      </fieldset>
+
+      {error && (
+        <p role="alert" className="mt-6 border-l-[3px] border-hibisco bg-blush/60 px-4 py-3 text-[0.98rem]">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-8 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <button type="button" onClick={onBack} className="ink-link self-center py-2 text-ink-soft sm:self-auto">
+          {expired ? "Buscar convite novamente" : "Não é você? Voltar"}
+        </button>
+        {!invite.locked && (
+          <button type="submit" disabled={busy} className="btn w-full sm:w-auto">
+            {busy ? "Enviando…" : invite.lastResponseAt ? "Atualizar resposta" : "Enviar confirmação"}
+          </button>
+        )}
+      </div>
+      {invite.locked && (
+        <p className="mt-6 text-ink-soft">
+          O prazo para confirmar terminou em {wedding.rsvpDeadline.label}. Para qualquer mudança, fale diretamente com os noivos.
+        </p>
+      )}
+    </form>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function Success({ result, onEdit }: { result: RsvpResult; onEdit: () => void }) {
+  const going = result.attending.length > 0;
+  const firstNames = result.attending.map(firstName);
+  return (
+    <div className="relative text-center" role="status" aria-live="polite">
+      <div className="relative mx-auto h-28 w-28">
+        <Hibiscus className="absolute inset-0 animate-[bloom_1.1s_var(--ease-soft)_both]" />
+        <Plumeria className="absolute -right-6 bottom-0 w-12 animate-[bloom_1.1s_.25s_var(--ease-soft)_both]" />
+      </div>
+      <p className="kicker mt-6 text-papaia-deep">{result.firstTime ? "Resposta enviada" : "Resposta atualizada"}</p>
+      <h3 className="display-soft mt-3 text-[clamp(2rem,7vw,2.8rem)] leading-tight">
+        {going ? (
+          <>
+            Que alegria, <em className="text-hibisco-deep">{joinNames(firstNames)}</em>!
+          </>
+        ) : (
+          <>Vamos sentir sua falta.</>
+        )}
+      </h3>
+      <p className="mx-auto mt-4 max-w-md text-[1.05rem] text-ink-soft">
+        {going
+          ? `Presença confirmada para ${joinNames(result.attending)}. Esperamos vocês no dia ${wedding.date.long}, às ${wedding.date.time}.`
+          : "Obrigado por avisar com carinho. Sua resposta foi registrada."}
+        {going && result.declined.length > 0 && ` ${joinNames(result.declined)} não poderá ir — tudo bem.`}
+      </p>
+      <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
+        {going && <CalendarButton className="btn" />}
+        <button type="button" onClick={onEdit} className="ink-link py-2 text-ink-soft">
+          Alterar resposta
+        </button>
+      </div>
+    </div>
+  );
+}
