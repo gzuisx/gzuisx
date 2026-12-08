@@ -144,9 +144,9 @@ export const wedding = {
      *  city:         cidade do titular (máx. 15 letras)
      */
     pix: {
-      key: null as string | null,
-      receiverName: null as string | null,
-      city: null as string | null,
+      key: "3b4169d9-bd5b-4a24-8c44-2557d9ee0490" as string | null,
+      receiverName: "KATE DE J M SOUZA" as string | null,
+      city: "SANTO ANDRE" as string | null,
     },
     items: [
       { id: "brinde", name: "Brinde à nossa história", price: 40 },
