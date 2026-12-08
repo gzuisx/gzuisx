@@ -34,44 +34,48 @@ suite("Avisos de presente (banco real)", async () => {
     expect(list.total).toBe(gift.price);
   });
 
-  it("cartão: só vale depois que o Mercado Pago aprova, com o valor certo", async () => {
-    process.env.MP_ACCESS_TOKEN = "TEST-token";
+  it("cartão (PagBank): só vale depois de aprovado, com o valor certo", async () => {
+    process.env.PAGBANK_TOKEN = "TEST-token";
     const gift = wedding.gifts.items[5];
-    let preferenceBody: Record<string, unknown> = {};
-    const payments: Record<string, { status: string; amount: number }> = {};
+    let checkoutBody: Record<string, unknown> = {};
+    const orders: Record<string, { status: string; cents: number }> = {};
     let ref = "";
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-      if (url.endsWith("/checkout/preferences")) {
-        preferenceBody = JSON.parse(String(init?.body));
-        return new Response(JSON.stringify({ id: "pref1", init_point: "https://mp.example/checkout" }));
+      if (url.endsWith("/checkouts")) {
+        checkoutBody = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ id: "CHEC_1", links: [{ rel: "PAY", href: "https://pagamento.pagbank.example/pay" }] }));
       }
       const id = url.split("/").pop()!;
-      const p = payments[id];
-      return new Response(JSON.stringify({ id: Number(id), status: p.status, external_reference: ref, transaction_amount: p.amount }));
+      const o = orders[id];
+      return new Response(JSON.stringify({ id, reference_id: ref, charges: [{ status: o.status, amount: { value: o.cents } }] }));
     });
     try {
       const started = await gifts.startCardGift({ giftId: gift.id, name: "José Souza", email: "jose@example.com", message: null }, "https://site.test");
       ref = started!.id;
-      expect(started!.url).toBe("https://mp.example/checkout");
-      expect(preferenceBody).toMatchObject({ external_reference: ref, notification_url: "https://site.test/api/gifts/mercadopago" });
-      expect((preferenceBody.items as { unit_price: number }[])[0].unit_price).toBe(gift.price);
+      expect(started!.url).toBe("https://pagamento.pagbank.example/pay");
+      expect(checkoutBody).toMatchObject({ reference_id: ref, payment_methods: [{ type: "CREDIT_CARD" }] });
+      expect((checkoutBody.items as { unit_amount: number }[])[0].unit_amount).toBe(gift.price * 100);
 
       // Pendente não aparece no painel
       expect((await gifts.listGiftNotices()).items.some((i) => i.id === ref)).toBe(false);
+      expect((await gifts.cardGiftStatus(ref))!.status).toBe("pending");
 
       // Valor menor que o presente não aprova
-      payments["11"] = { status: "approved", amount: gift.price - 10 };
-      expect((await gifts.cardGiftStatus(ref, "11"))!.status).toBe("pending");
+      orders["ORDE_AAAAAAAA1"] = { status: "PAID", cents: gift.price * 100 - 1000 };
+      await gifts.syncCardPayment("ORDE_AAAAAAAA1");
+      expect((await gifts.cardGiftStatus(ref))!.status).toBe("pending");
 
-      payments["12"] = { status: "approved", amount: gift.price };
-      const st = await gifts.cardGiftStatus(ref, "12");
+      orders["ORDE_AAAAAAAA2"] = { status: "PAID", cents: gift.price * 100 };
+      await gifts.syncCardPayment("ORDE_AAAAAAAA2");
+      await gifts.syncCardPayment("ORDE_AAAAAAAA2"); // aviso repetido é seguro
+      const st = await gifts.cardGiftStatus(ref);
       expect(st).toMatchObject({ status: "approved", giftName: gift.name });
       expect(st!.thanks).toContain("Kate e Dejair");
       const listed = (await gifts.listGiftNotices()).items.find((i) => i.id === ref);
       expect(listed).toMatchObject({ method: "card", amount: gift.price });
     } finally {
       vi.unstubAllGlobals();
-      delete process.env.MP_ACCESS_TOKEN;
+      delete process.env.PAGBANK_TOKEN;
     }
   });
 

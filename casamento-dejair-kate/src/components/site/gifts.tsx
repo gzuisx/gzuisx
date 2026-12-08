@@ -262,7 +262,7 @@ function GiftCheckout({
         )}
         <p className="mt-4 text-[0.82rem] leading-relaxed text-ink-mute">
           O pagamento acontece somente no app do seu banco. O site não recebe nem confere pagamentos: ele só avisa os noivos do seu presente.
-          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro do Mercado Pago."}
+          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro do PagBank."}
         </p>
       </div>
     </>
@@ -271,24 +271,22 @@ function GiftCheckout({
 
 type CardReturn = { status: "pending" | "approved" | "rejected" | "declared"; giftName: string; thanks: string | null; mailed: boolean };
 
-/** Mostra o resultado quando o convidado volta do checkout do Mercado Pago. */
+/** Mostra o resultado quando o convidado volta do checkout do PagBank. */
 function CardReturnNotice() {
   const [info, setInfo] = useState<CardReturn | null>(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get("presente");
     if (!ref) return;
-    const paymentId = params.get("payment_id") ?? params.get("collection_id");
     let tries = 0;
     let timer: number | undefined;
     const check = async () => {
       const q = new URLSearchParams({ ref });
-      if (paymentId) q.set("payment_id", paymentId);
       const res = await fetch(`/api/gifts/status?${q}`).catch(() => null);
       if (!res?.ok) return;
       const data = (await res.json()) as CardReturn;
       setInfo(data);
-      if (data.status === "pending" && ++tries < 6) timer = window.setTimeout(check, 4000);
+      if (data.status === "pending" && ++tries < 10) timer = window.setTimeout(check, 4000);
     };
     void check();
     return () => window.clearTimeout(timer);
@@ -312,7 +310,7 @@ function CardReturnNotice() {
         <p className="text-ink">O pagamento de “{info.giftName}” não foi aprovado. Você pode tentar de novo com outro cartão ou pagar por Pix.</p>
       ) : (
         <p className="text-ink">
-          Seu pagamento de “{info.giftName}” está em análise no Mercado Pago. Assim que for aprovado, você recebe o agradecimento por e-mail.
+          Seu pagamento de “{info.giftName}” está em análise no PagBank. Assim que for aprovado, você recebe o agradecimento por e-mail.
         </p>
       )}
     </div>
