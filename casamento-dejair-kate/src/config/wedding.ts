@@ -135,12 +135,11 @@ export const wedding = {
   gifts: {
     intro: "Escolha um presente e pague por Pix no app do seu banco.",
     /**
-     * Agradecimento mostrado na tela depois do "Já fiz o Pix" e enviado por
-     * e-mail a quem presenteou. {nome} = primeiro nome; {presente} = presente.
-     * Texto provisório: os noivos podem reescrever.
+     * Agradecimento mostrado na tela depois do pagamento e enviado por e-mail
+     * a quem presenteou (texto dos noivos). Pode usar {nome} e {presente}.
      */
     thanks:
-      "Obrigado, {nome}! Ficamos muito felizes com o seu presente ({presente}). Ele vai fazer parte dos nossos próximos 25 anos. Com amor, Dejair & Kate.",
+      "Em nome de Kate e Dejair, agradecemos de coração pelo presente e pelo carinho neste momento tão especial. Que Deus os abençoe grandemente! Esperamos vocês nesse grande dia! ❤️",
     /**
      * PENDENTE — dados do Pix dos noivos (não estavam visíveis no site
      * original). Sem a chave, o botão "Presentear" informa que os dados de

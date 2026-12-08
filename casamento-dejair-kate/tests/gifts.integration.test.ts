@@ -26,8 +26,7 @@ suite("Avisos de presente (banco real)", async () => {
     const r = await gifts.recordGiftNotice({ giftId: gift.id, name: "Maria da Silva", email: "maria@example.com", message: "Felicidades!" });
     expect(r).not.toBeNull();
     expect(r!.amount).toBe(gift.price);
-    expect(r!.thanks).toContain("Maria");
-    expect(r!.thanks).toContain(gift.name);
+    expect(r!.thanks).toContain("agradecemos de coração");
     expect(r!.mailed).toBe(false); // sem provedor de e-mail configurado
     const list = await gifts.listGiftNotices();
     expect(list.items).toHaveLength(1);
@@ -67,7 +66,7 @@ suite("Avisos de presente (banco real)", async () => {
       payments["12"] = { status: "approved", amount: gift.price };
       const st = await gifts.cardGiftStatus(ref, "12");
       expect(st).toMatchObject({ status: "approved", giftName: gift.name });
-      expect(st!.thanks).toContain("José");
+      expect(st!.thanks).toContain("Kate e Dejair");
       const listed = (await gifts.listGiftNotices()).items.find((i) => i.id === ref);
       expect(listed).toMatchObject({ method: "card", amount: gift.price });
     } finally {

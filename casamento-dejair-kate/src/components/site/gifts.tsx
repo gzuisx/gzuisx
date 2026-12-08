@@ -171,7 +171,8 @@ function GiftCheckout({
     return (
       <div className="mt-6" role="status">
         <div className="border-l-[3px] border-hibisco bg-blush/50 px-5 py-4">
-          <p className="font-display text-[1.25rem] leading-snug text-ink">{thanks.text}</p>
+          <p className="kicker text-hibisco-deep">Obrigado, {giver?.name.split(" ")[0]}!</p>
+          <p className="mt-2 font-display text-[1.25rem] leading-snug text-ink">{thanks.text}</p>
         </div>
         <p className="mt-4 text-[0.95rem] text-ink-soft">
           {thanks.mailed

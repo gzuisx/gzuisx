@@ -199,6 +199,7 @@ await check("presente abre o pagamento sem simular pagamento", async () => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/presente-mobile.png` });
   await dlg.getByRole("button", { name: "Já fiz o Pix" }).click();
   await dlg.getByText(/Obrigado, Ana!/).waitFor();
+  await dlg.getByText(/agradecemos de coração/).waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/presente-obrigado.png` });
   await ctx.close();
 });
