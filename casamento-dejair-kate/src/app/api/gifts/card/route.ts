@@ -17,7 +17,13 @@ export async function POST(req: NextRequest) {
     const parsed = giftBodySchema.safeParse(await readJson(req, 4_000));
     if (!parsed.success) return errorJson("Confira seu nome completo e seu e-mail.", 400, "invalid");
     const { giftId, name, email, message } = parsed.data;
-    const result = await startCardGift({ giftId, name, email, message: message || null }, siteUrlFrom(req));
+    let result;
+    try {
+      result = await startCardGift({ giftId, name, email, message: message || null }, siteUrlFrom(req));
+    } catch (err) {
+      console.error("[cartão]", err);
+      return errorJson("O pagamento no cartão está indisponível agora. Tente de novo mais tarde ou use o Pix.", 502, "card_unavailable");
+    }
     if (!result) return errorJson("Presente não encontrado.", 404, "not_found");
     return json({ url: result.url });
   } catch (err) {
