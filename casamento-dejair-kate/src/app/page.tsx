@@ -23,7 +23,7 @@ export default function Home() {
         <Details />
         <Gallery />
         <Rsvp />
-        <Gifts cardEnabled={Boolean(process.env.PAGBANK_TOKEN)} />
+        <Gifts cardEnabled={Boolean(process.env.INFINITEPAY_HANDLE)} />
       </main>
       <Footer />
       <RevealObserver />

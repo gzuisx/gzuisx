@@ -262,7 +262,7 @@ function GiftCheckout({
         )}
         <p className="mt-4 text-[0.82rem] leading-relaxed text-ink-mute">
           O pagamento acontece somente no app do seu banco. O site não recebe nem confere pagamentos: ele só avisa os noivos do seu presente.
-          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro do PagBank."}
+          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro da InfinitePay."}
         </p>
       </div>
     </>
@@ -271,7 +271,7 @@ function GiftCheckout({
 
 type CardReturn = { status: "pending" | "approved" | "rejected" | "declared"; giftName: string; thanks: string | null; mailed: boolean };
 
-/** Mostra o resultado quando o convidado volta do checkout do PagBank. */
+/** Mostra o resultado quando o convidado volta do checkout da InfinitePay. */
 function CardReturnNotice() {
   const [info, setInfo] = useState<CardReturn | null>(null);
   useEffect(() => {
@@ -282,6 +282,10 @@ function CardReturnNotice() {
     let timer: number | undefined;
     const check = async () => {
       const q = new URLSearchParams({ ref });
+      for (const k of ["slug", "transaction_nsu"]) {
+        const v = params.get(k);
+        if (v) q.set(k, v);
+      }
       const res = await fetch(`/api/gifts/status?${q}`).catch(() => null);
       if (!res?.ok) return;
       const data = (await res.json()) as CardReturn;
@@ -310,7 +314,7 @@ function CardReturnNotice() {
         <p className="text-ink">O pagamento de “{info.giftName}” não foi aprovado. Você pode tentar de novo com outro cartão ou pagar por Pix.</p>
       ) : (
         <p className="text-ink">
-          Seu pagamento de “{info.giftName}” está em análise no PagBank. Assim que for aprovado, você recebe o agradecimento por e-mail.
+          Seu pagamento de “{info.giftName}” está em análise na InfinitePay. Assim que for aprovado, você recebe o agradecimento por e-mail.
         </p>
       )}
     </div>

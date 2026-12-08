@@ -52,7 +52,7 @@ export function GiftsPanel() {
         <div>
           <h2 id="presentes-painel" className="display-soft text-2xl">Presentes</h2>
           <p className="mt-1 text-[0.88rem] text-ink-soft">
-            No Pix, é o aviso de quem disse que pagou: confira no extrato. No cartão, só aparece depois de aprovado pelo PagBank.
+            No Pix, é o aviso de quem disse que pagou: confira no extrato. No cartão, só aparece depois de aprovado pela InfinitePay.
           </p>
         </div>
         {data && data.items.length > 0 && (

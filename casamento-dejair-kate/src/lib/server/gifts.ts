@@ -4,7 +4,7 @@ import { firstName, formatBRL } from "@/lib/text";
 import type { AdminGiftNotice } from "@/lib/types";
 import { query } from "./db";
 import { emailConfig, emailLayout, escapeHtml, sendMail } from "./email";
-import { createCheckout, getLegacyNotification, getOrder, type CardOrder } from "./pagbank";
+import { checkPayment, createCheckout, type PaymentRef } from "./infinitepay";
 
 export type GiftNoticeInput = { giftId: string; name: string; email: string; message: string | null };
 
@@ -75,10 +75,10 @@ async function mailOnce(row: Row): Promise<boolean> {
     );
     if (claimCouple.length) {
       const headline = card
-        ? `<strong>${escapeHtml(row.giver_name)}</strong> pagou <strong>${escapeHtml(value)}</strong> no cartão (aprovado pelo PagBank).`
+        ? `<strong>${escapeHtml(row.giver_name)}</strong> pagou <strong>${escapeHtml(value)}</strong> no cartão (aprovado pela InfinitePay).`
         : `<strong>${escapeHtml(row.giver_name)}</strong> avisou que enviou um Pix de <strong>${escapeHtml(value)}</strong>.`;
       const note = card
-        ? "O valor entra na conta do PagBank, já com a taxa do cartão descontada."
+        ? "O valor entra na conta da InfinitePay, já com a taxa do cartão descontada."
         : "Confira a entrada no extrato do banco: o site registra o aviso, mas não enxerga a conta.";
       const ok = await sendMail({
         to: cfg.coupleEmail,
@@ -86,7 +86,7 @@ async function mailOnce(row: Row): Promise<boolean> {
         subject: `Presente de ${row.giver_name}: ${row.gift_name} (${value})`,
         text: [
           card
-            ? `${row.giver_name} pagou ${value} no cartão (aprovado pelo PagBank). Presente: ${row.gift_name}.`
+            ? `${row.giver_name} pagou ${value} no cartão (aprovado pela InfinitePay). Presente: ${row.gift_name}.`
             : `${row.giver_name} avisou que enviou um Pix de ${value}. Presente: ${row.gift_name}.`,
           `E-mail: ${row.giver_email}`,
           row.message ? `Recado: ${row.message}` : "",
@@ -116,48 +116,39 @@ export async function recordGiftNotice(input: GiftNoticeInput) {
   return { id: row.id, thanks: thanksMessage(row.giver_name, row.gift_name), giftName: row.gift_name, amount: Number(row.amount), mailed };
 }
 
-/** Cartão: cria o registro pendente e devolve o link do checkout do PagBank. */
+/** Cartão: cria o registro pendente e devolve o link do checkout da InfinitePay. */
 export async function startCardGift(input: GiftNoticeInput, siteUrl: string) {
   const row = await insertNotice(input, "card");
   if (!row) return null;
   const url = await createCheckout({
     reference: row.id,
-    giftId: row.gift_id,
     title: row.gift_name,
     amount: Number(row.amount),
     siteUrl,
+    customer: { name: row.giver_name, email: row.giver_email },
   });
   return { id: row.id, url };
 }
 
 /**
- * Consulta o pedido direto no PagBank e atualiza o presente.
- * Chamado pelo webhook; repetir é seguro (e-mails saem uma vez só).
+ * Pergunta à InfinitePay se o pagamento existe e atualiza o presente.
+ * Chamado pelo webhook e pela volta do checkout; repetir é seguro.
  */
-export async function syncCardPayment(orderId: string, preloaded?: CardOrder) {
-  const o = preloaded ?? (await getOrder(orderId));
-  if (!o.reference || !/^[0-9a-f-]{36}$/i.test(o.reference)) return null;
-  const [row] = await query<Row>(`select * from gift_notices where id = $1 and method = 'card'`, [o.reference]);
+export async function syncCardPayment(ref: PaymentRef) {
+  if (!/^[0-9a-f-]{36}$/i.test(ref.orderNsu)) return null;
+  const [row] = await query<Row>(`select * from gift_notices where id = $1 and method = 'card'`, [ref.orderNsu]);
   if (!row) return null;
-  if (o.status === "approved" && o.paid + 0.01 >= Number(row.amount)) {
+  if (row.status === "approved") return row;
+  const check = await checkPayment(ref);
+  if (check.paid && check.cents + 1 >= Math.round(Number(row.amount) * 100)) {
     const [upd] = await query<Row>(
       `update gift_notices set status = 'approved', mp_payment_id = $2 where id = $1 returning *`,
-      [row.id, o.id],
+      [row.id, `IP_${ref.transactionNsu}`.slice(0, 200)],
     );
     await mailOnce(upd);
     return upd;
   }
-  if (o.status === "rejected" && row.status === "pending") {
-    await query(`update gift_notices set status = 'rejected' where id = $1 and status = 'pending'`, [row.id]);
-    return { ...row, status: "rejected" as const };
-  }
   return row;
-}
-
-/** Aviso do checkout clássico do PagSeguro (notificationCode). */
-export async function syncLegacyNotification(notificationCode: string) {
-  const o = await getLegacyNotification(notificationCode);
-  return syncCardPayment(o.id, o);
 }
 
 /** Situação de um presente no cartão, para a tela de volta do checkout. */

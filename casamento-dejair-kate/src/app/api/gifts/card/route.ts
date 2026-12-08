@@ -2,11 +2,11 @@ import type { NextRequest } from "next/server";
 import { errorJson, handleError, ipKey, json, readJson, sameOrigin } from "@/lib/server/http";
 import { registerHit } from "@/lib/server/rate-limit";
 import { startCardGift } from "@/lib/server/gifts";
-import { cardEnabled } from "@/lib/server/pagbank";
+import { cardEnabled } from "@/lib/server/infinitepay";
 import { siteUrlFrom } from "@/lib/server/admin-auth";
 import { giftBodySchema } from "../schema";
 
-/** Cria o checkout do PagBank para pagar o presente no cartão. */
+/** Cria o checkout da InfinitePay para pagar o presente no cartão. */
 export async function POST(req: NextRequest) {
   try {
     if (!sameOrigin(req)) return errorJson("Origem não permitida.", 403, "origin");
