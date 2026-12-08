@@ -106,7 +106,13 @@ export function Details() {
           </aside>
         </div>
       </div>
-      <TornEdge color="var(--color-blush)" side="bottom" seed={41} />
+      {/* Sem galeria, a próxima seção é a confirmação (verde) */}
+      <TornEdge
+        color="var(--color-blush)"
+        side="bottom"
+        seed={41}
+        className={wedding.photos.gallery.length > 0 ? "" : "bg-folha"}
+      />
     </section>
   );
 }

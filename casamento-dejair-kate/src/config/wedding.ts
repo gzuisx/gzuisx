@@ -108,22 +108,28 @@ export const wedding = {
       height: 1600,
       focus: "45% 40%",
     } satisfies Photo,
+    /** Seção "O convite": o abraço sorridente, ao lado do texto do convite. */
+    invitation: {
+      src: "/fotos/dejair-kate-abraco.jpg",
+      alt: "Kate abraça Dejair por trás e sorri para a câmera, na praia",
+      width: 1066,
+      height: 1600,
+      focus: "60% 38%",
+    } satisfies Photo,
+    /** Seção de confirmação: os dois caminhando de mãos dadas em direção a quem vê. */
+    rsvp: {
+      src: "/fotos/dejair-kate-caminhando.jpg",
+      alt: "Dejair e Kate caminham de mãos dadas pela beira da praia, sorrindo",
+      width: 1066,
+      height: 1600,
+      focus: "50% 45%",
+    } satisfies Photo,
     /**
-     * Galeria. PENDENTE: as fotos originais não puderam ser baixadas do site
-     * anterior. A foto colorida abaixo foi recortada de uma captura de tela e
-     * deve ser substituída pelo arquivo original (mesmo nome) assim que
-     * possível. Adicione outras fotos em /public/fotos e liste-as aqui —
-     * a galeria se reorganiza sozinha (1 foto = destaque; 2+ = colagem).
+     * Galeria opcional ("Retratos"). Fica oculta enquanto vazia. Para usar,
+     * coloque mais fotos em /public/fotos e liste-as aqui — a seção se
+     * reorganiza sozinha (1 foto = destaque; 2+ = colagem) e volta ao menu.
      */
-    gallery: [
-      {
-        src: "/fotos/dejair-kate-caminhando.jpg",
-        alt: "Dejair e Kate caminhando de mãos dadas na praia, sorrindo",
-        width: 1024,
-        height: 683,
-        focus: "50% 60%",
-      },
-    ] satisfies Photo[],
+    gallery: [] as Photo[],
   },
 
   gifts: {

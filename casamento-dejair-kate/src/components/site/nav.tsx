@@ -7,7 +7,7 @@ import { Hibiscus, Monstera, PalmFrond } from "@/components/botanicals/botanical
 const links = [
   { href: "#convite", label: "O convite" },
   { href: "#o-dia", label: "O grande dia" },
-  { href: "#retratos", label: "Retratos" },
+  ...(wedding.photos.gallery.length > 0 ? [{ href: "#retratos", label: "Retratos" }] : []),
   { href: "#presentes", label: "Presentes" },
 ];
 
