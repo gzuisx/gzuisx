@@ -23,7 +23,7 @@ export default function Home() {
         <Details />
         <Gallery />
         <Rsvp />
-        <Gifts />
+        <Gifts cardEnabled={Boolean(process.env.MP_ACCESS_TOKEN)} />
       </main>
       <Footer />
       <RevealObserver />

@@ -57,6 +57,29 @@ create table if not exists rsvp_events (
 );
 create index if not exists rsvp_events_invite_idx on rsvp_events(invite_id, created_at desc);
 
+-- Presentes avisados pelos convidados ("Já fiz o Pix").
+-- O Pix com chave não confirma o pagamento sozinho: isto é o aviso de quem
+-- presenteou; a conferência real é no extrato da noiva.
+create table if not exists gift_notices (
+  id              uuid primary key default gen_random_uuid(),
+  gift_id         text not null,
+  gift_name       text not null,
+  amount          numeric(10, 2) not null check (amount > 0),
+  method          text not null default 'pix' check (method in ('pix', 'card')),
+  giver_name      text not null,
+  giver_email     text not null,
+  message         text,
+  created_at      timestamptz not null default now(),
+  giver_mailed_at timestamptz,
+  couple_mailed_at timestamptz
+);
+-- Cartão (Mercado Pago): nasce 'pending' e vira 'approved' só quando o
+-- Mercado Pago confirma. Pix é sempre 'declared' (aviso do convidado).
+alter table gift_notices add column if not exists status text not null default 'declared'
+  check (status in ('declared', 'pending', 'approved', 'rejected'));
+alter table gift_notices add column if not exists mp_payment_id text unique;
+create index if not exists gift_notices_created_idx on gift_notices(created_at desc);
+
 -- Administradores (noivos). Senhas guardadas com scrypt.
 create table if not exists admin_users (
   id             uuid primary key default gen_random_uuid(),
@@ -83,13 +106,14 @@ alter table guests       enable row level security;
 alter table rsvp_events  enable row level security;
 alter table admin_users  enable row level security;
 alter table rate_limits  enable row level security;
+alter table gift_notices enable row level security;
 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
-    execute 'revoke all on invites, guests, rsvp_events, admin_users, rate_limits from anon';
+    execute 'revoke all on invites, guests, rsvp_events, admin_users, rate_limits, gift_notices from anon';
   end if;
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
-    execute 'revoke all on invites, guests, rsvp_events, admin_users, rate_limits from authenticated';
+    execute 'revoke all on invites, guests, rsvp_events, admin_users, rate_limits, gift_notices from authenticated';
   end if;
 end $$;

@@ -65,3 +65,14 @@ export type AdminStats = {
   declined: number;
   pending: number;
 };
+
+export type AdminGiftNotice = {
+  id: string;
+  giftName: string;
+  amount: number;
+  method: "pix" | "card";
+  giverName: string;
+  giverEmail: string;
+  message: string | null;
+  createdAt: string;
+};

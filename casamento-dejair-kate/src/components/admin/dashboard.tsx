@@ -9,6 +9,7 @@ import { Hibiscus } from "@/components/botanicals/botanicals";
 import { api, copyText, inviteLink, statusStyle, statusText, whatsappLink, type InvitesResponse } from "./api";
 import { InviteEditor } from "./invite-editor";
 import { ImportDialog } from "./import-dialog";
+import { GiftsPanel } from "./gifts-panel";
 
 type Filter = "all" | GuestStatus | "unanswered";
 
@@ -294,6 +295,8 @@ export function Dashboard() {
           </p>
         )}
       </section>
+
+      <GiftsPanel />
 
       {editing && data && (
         <InviteEditor

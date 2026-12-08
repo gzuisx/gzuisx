@@ -88,10 +88,242 @@ function PixQr({ payload }: { payload: string }) {
   );
 }
 
-export function Gifts() {
+type Giver = { name: string; email: string };
+type Step = "who" | "pay" | "sending" | "thanks";
+
+/**
+ * Etapas do presente: 1) quem presenteia (nome e e-mail obrigatórios);
+ * 2) Pix com o valor do presente; 3) "Já fiz o Pix" → agradecimento na tela,
+ * e-mail para quem presenteou e aviso para os noivos.
+ */
+function GiftCheckout({
+  gift,
+  payload,
+  giver,
+  onGiver,
+  cardEnabled,
+}: {
+  gift: Gift;
+  payload: string;
+  giver: Giver | null;
+  onGiver: (g: Giver) => void;
+  cardEnabled: boolean;
+}) {
+  const [step, setStep] = useState<Step>(giver ? "pay" : "who");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [thanks, setThanks] = useState<{ text: string; mailed: boolean } | null>(null);
+
+  const saveGiver = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("giver-name") ?? "").trim().replace(/\s+/g, " ");
+    const email = String(f.get("giver-email") ?? "").trim();
+    if (name.split(" ").length < 2) {
+      setError("Digite seu nome e sobrenome.");
+      return;
+    }
+    setError(null);
+    onGiver({ name, email });
+    setStep("pay");
+  };
+
+  const confirm = async () => {
+    if (!giver) return setStep("who");
+    setStep("sending");
+    setError(null);
+    try {
+      const res = await fetch("/api/gifts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ giftId: gift.id, name: giver.name, email: giver.email, message: message.trim() || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Não foi possível enviar agora. Tente de novo em instantes.");
+      setThanks({ text: data.thanks, mailed: Boolean(data.mailed) });
+      setStep("thanks");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível enviar agora.");
+      setStep("pay");
+    }
+  };
+
+  const payByCard = async () => {
+    if (!giver) return setStep("who");
+    setStep("sending");
+    setError(null);
+    try {
+      const res = await fetch("/api/gifts/card", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ giftId: gift.id, name: giver.name, email: giver.email, message: message.trim() || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.error || "Não foi possível abrir o pagamento no cartão agora.");
+      window.location.assign(data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível abrir o pagamento no cartão agora.");
+      setStep("pay");
+    }
+  };
+
+  if (step === "thanks" && thanks) {
+    return (
+      <div className="mt-6" role="status">
+        <div className="border-l-[3px] border-hibisco bg-blush/50 px-5 py-4">
+          <p className="font-display text-[1.25rem] leading-snug text-ink">{thanks.text}</p>
+        </div>
+        <p className="mt-4 text-[0.95rem] text-ink-soft">
+          {thanks.mailed
+            ? `Enviamos esta mensagem também para ${giver?.email}.`
+            : "Os noivos já receberam o seu aviso."}
+        </p>
+      </div>
+    );
+  }
+
+  if (step === "who") {
+    return (
+      <form onSubmit={saveGiver} className="mt-6 space-y-4">
+        <p className="text-ink-soft">Antes do Pix, conte para os noivos quem está dando este presente.</p>
+        <label className="block">
+          <span className="mb-1.5 block text-[0.92rem] font-semibold">Seu nome completo</span>
+          <input name="giver-name" required minLength={3} maxLength={120} autoComplete="name" autoCapitalize="words" className="field" defaultValue={giver?.name} placeholder="Ex.: Maria da Silva" />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[0.92rem] font-semibold">Seu e-mail</span>
+          <input name="giver-email" type="email" required maxLength={160} autoComplete="email" inputMode="email" className="field" defaultValue={giver?.email} placeholder="voce@exemplo.com" />
+        </label>
+        {error && (
+          <p role="alert" className="border-l-[3px] border-hibisco bg-blush/60 px-4 py-2.5 text-[0.95rem]">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="btn w-full">
+          Continuar para o Pix
+        </button>
+        <p className="text-[0.82rem] leading-relaxed text-ink-mute">
+          Usamos seu nome e e-mail só para avisar os noivos do presente e para mandar o seu agradecimento.
+        </p>
+      </form>
+    );
+  }
+
+  return (
+    <>
+      <p className="mt-5 text-[0.98rem] text-ink-soft">
+        <span className="font-semibold text-ink">{giver?.name}</span>, você está presenteando os noivos com{" "}
+        <span className="text-ink">{gift.name}</span>.{" "}
+        <button type="button" onClick={() => setStep("who")} className="ink-link text-[0.9rem] text-hibisco-deep">
+          Não é você?
+        </button>
+      </p>
+      <div className="mt-6 grid gap-6 sm:grid-cols-[11rem_1fr] sm:items-center">
+        <div className="mx-auto w-48 border-[1.5px] border-ink/15 p-2 sm:w-full">
+          <PixQr payload={payload} />
+        </div>
+        <ol className="space-y-2.5 text-[0.98rem] text-ink-soft">
+          {["Abra o app do seu banco e escolha Pix.", "Leia o QR Code ou use o Pix copia e cola.", "Confira o valor e confirme."].map((t, i) => (
+            <li key={t} className="flex gap-3">
+              <span className="font-display text-hibisco-deep">{i + 1}.</span>
+              {t}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <CopyButton value={payload} label="Copiar Pix copia e cola" className="btn btn-ghost mt-7 w-full" />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[0.92rem]">
+        <span className="text-ink-mute">
+          Chave Pix: <span className="font-medium text-ink break-all">{pix.key}</span>
+        </span>
+        <CopyButton value={pix.key!} label="Copiar chave" className="ink-link font-semibold text-hibisco-deep" />
+      </div>
+
+      <div className="mt-6 border-t border-dashed border-ink/25 pt-5">
+        <label className="block">
+          <span className="mb-1.5 block text-[0.92rem] font-semibold">
+            Recado para os noivos <span className="font-normal text-ink-mute">(opcional)</span>
+          </span>
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={600} rows={2} className="field resize-none" />
+        </label>
+        {error && (
+          <p role="alert" className="mt-3 border-l-[3px] border-hibisco bg-blush/60 px-4 py-2.5 text-[0.95rem]">
+            {error}
+          </p>
+        )}
+        <button type="button" onClick={confirm} disabled={step === "sending"} className="btn mt-4 w-full">
+          {step === "sending" ? "Enviando…" : "Já fiz o Pix"}
+        </button>
+        {cardEnabled && (
+          <button type="button" onClick={payByCard} disabled={step === "sending"} className="btn btn-ghost mt-3 w-full">
+            Prefiro pagar no cartão de crédito
+          </button>
+        )}
+        <p className="mt-4 text-[0.82rem] leading-relaxed text-ink-mute">
+          O pagamento acontece somente no app do seu banco. O site não recebe nem confere pagamentos: ele só avisa os noivos do seu presente.
+          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro do Mercado Pago."}
+        </p>
+      </div>
+    </>
+  );
+}
+
+type CardReturn = { status: "pending" | "approved" | "rejected" | "declared"; giftName: string; thanks: string | null; mailed: boolean };
+
+/** Mostra o resultado quando o convidado volta do checkout do Mercado Pago. */
+function CardReturnNotice() {
+  const [info, setInfo] = useState<CardReturn | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("presente");
+    if (!ref) return;
+    const paymentId = params.get("payment_id") ?? params.get("collection_id");
+    let tries = 0;
+    let timer: number | undefined;
+    const check = async () => {
+      const q = new URLSearchParams({ ref });
+      if (paymentId) q.set("payment_id", paymentId);
+      const res = await fetch(`/api/gifts/status?${q}`).catch(() => null);
+      if (!res?.ok) return;
+      const data = (await res.json()) as CardReturn;
+      setInfo(data);
+      if (data.status === "pending" && ++tries < 6) timer = window.setTimeout(check, 4000);
+    };
+    void check();
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!info) return null;
+  const close = () => {
+    setInfo(null);
+    window.history.replaceState(null, "", window.location.pathname + "#presentes");
+  };
+  return (
+    <div role="status" className="relative mx-auto mt-10 max-w-2xl border-l-[3px] border-hibisco bg-blush/50 px-6 py-5">
+      <button type="button" onClick={close} className="absolute right-2 top-2 grid size-9 place-items-center text-ink-soft" aria-label="Fechar">
+        ×
+      </button>
+      {info.status === "approved" && info.thanks ? (
+        <>
+          <p className="font-display text-[1.3rem] leading-snug text-ink">{info.thanks}</p>
+          {info.mailed && <p className="mt-2 text-[0.95rem] text-ink-soft">Enviamos esta mensagem também para o seu e-mail.</p>}
+        </>
+      ) : info.status === "rejected" ? (
+        <p className="text-ink">O pagamento de “{info.giftName}” não foi aprovado. Você pode tentar de novo com outro cartão ou pagar por Pix.</p>
+      ) : (
+        <p className="text-ink">
+          Seu pagamento de “{info.giftName}” está em análise no Mercado Pago. Assim que for aprovado, você recebe o agradecimento por e-mail.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Gifts({ cardEnabled = false }: { cardEnabled?: boolean }) {
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("todos");
   const [selected, setSelected] = useState<Gift | null>(null);
   const [expanded, setExpanded] = useState(false);
+  // Quem está presenteando (fica lembrado enquanto a página está aberta).
+  const [giver, setGiver] = useState<Giver | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const list = useMemo(() => {
@@ -144,6 +376,8 @@ export function Gifts() {
               </p>
             </div>
           </div>
+
+          <CardReturnNotice />
 
           {/* Filtros por faixa de valor */}
           <div className="reveal -mx-6 mt-12 overflow-x-auto px-6 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
@@ -231,37 +465,12 @@ export function Gifts() {
             <p className="font-display tabular mt-1 text-[2.4rem] text-hibisco-deep">{formatBRL(selected.price)}</p>
 
             {pixReady && payload ? (
-              <>
-                <div className="mt-6 grid gap-6 sm:grid-cols-[11rem_1fr] sm:items-center">
-                  <div className="mx-auto w-48 border-[1.5px] border-ink/15 p-2 sm:w-full">
-                    <PixQr payload={payload} />
-                  </div>
-                  <ol className="space-y-2.5 text-[0.98rem] text-ink-soft">
-                    {["Abra o app do seu banco e escolha Pix.", "Leia o QR Code ou use o Pix copia e cola.", "Confira o valor e confirme."].map((t, i) => (
-                      <li key={t} className="flex gap-3">
-                        <span className="font-display text-hibisco-deep">{i + 1}.</span>
-                        {t}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-                <CopyButton value={payload} label="Copiar Pix copia e cola" className="btn mt-7 w-full" />
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-ink/25 pt-4 text-[0.92rem]">
-                  <span className="text-ink-mute">
-                    Chave Pix: <span className="font-medium text-ink break-all">{pix.key}</span>
-                  </span>
-                  <CopyButton value={pix.key!} label="Copiar chave" className="ink-link font-semibold text-hibisco-deep" />
-                </div>
-              </>
+              <GiftCheckout key={selected.id} gift={selected} payload={payload} giver={giver} onGiver={setGiver} cardEnabled={cardEnabled} />
             ) : (
               <p className="mt-6 border-l-[3px] border-manga bg-manga-soft/60 px-4 py-3 text-ink-soft">
                 Os dados de Pix dos noivos serão publicados aqui em breve. Obrigado pelo carinho!
               </p>
             )}
-
-            <p className="mt-6 text-[0.85rem] leading-relaxed text-ink-mute">
-              O pagamento acontece somente no app do seu banco — este site não recebe, processa nem registra pagamentos.
-            </p>
           </div>
         )}
       </dialog>

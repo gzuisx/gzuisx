@@ -186,12 +186,35 @@ await check("presente abre o pagamento sem simular pagamento", async () => {
   await page.goto(BASE + "/#presentes");
   await page.getByRole("button", { name: /Brinde à nossa história/ }).click();
   await page.getByRole("dialog").getByText("R$ 40,00").waitFor();
-  await page.getByText(/não recebe, processa nem registra pagamentos/).waitFor();
+  const dlg = page.getByRole("dialog");
+  // Nome e e-mail obrigatórios antes do Pix
+  await dlg.getByRole("button", { name: "Continuar para o Pix" }).click();
+  assert.equal(await dlg.getByRole("button", { name: "Já fiz o Pix" }).count(), 0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/presente-quem.png` });
+  await dlg.getByLabel("Seu nome completo").fill("Ana Teste E2E");
+  await dlg.getByLabel("Seu e-mail").fill("ana@example.com");
+  await dlg.getByRole("button", { name: "Continuar para o Pix" }).click();
+  await dlg.getByText(/não recebe nem confere pagamentos/).waitFor();
+  await dlg.getByText(/presenteando os noivos com/).waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/presente-mobile.png` });
+  await dlg.getByRole("button", { name: "Já fiz o Pix" }).click();
+  await dlg.getByText(/Obrigado, Ana!/).waitFor();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/presente-obrigado.png` });
   await ctx.close();
 });
 
 console.log("\nNavegador — painel dos noivos");
+await check("aviso de presente aparece no painel", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/admin");
+  await page.getByLabel("E-mail").fill(ADMIN.email);
+  await page.getByLabel("Senha").fill(ADMIN.password);
+  await page.getByRole("button", { name: /Entrar/ }).click();
+  await page.getByText("Ana Teste E2E").first().waitFor();
+  if (SHOTS) await page.getByRole("region", { name: "Presentes" }).screenshot({ path: `${SHOTS}/painel-presentes.png` });
+  await ctx.close();
+});
 await check("noivos veem a confirmação e criam um convite", async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
