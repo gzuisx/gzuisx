@@ -6,6 +6,9 @@ export const ADMIN_COOKIE = "dk_admin";
 export const RSVP_COOKIE = "dk_rsvp";
 export const ADMIN_SESSION_HOURS = 12;
 export const RSVP_SESSION_MINUTES = 30;
+/** Liga o aparelho à pessoa que criou o código (desestimula buscar outros nomes). */
+export const ME_COOKIE = "dk_eu";
+export const ME_DAYS = 180;
 
 function key() {
   return new TextEncoder().encode(serverEnv().sessionSecret);
@@ -22,8 +25,9 @@ export async function signAdminSession(adminId: string, email: string) {
     .sign(key());
 }
 
-export async function signRsvpSession(inviteId: string) {
-  return new SignJWT({ kind: "rsvp" })
+/** Sessão do convidado: o convite e a pessoa que está respondendo (gid). */
+export async function signRsvpSession(inviteId: string, guestId: string | null) {
+  return new SignJWT({ kind: "rsvp", gid: guestId })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(inviteId)
     .setIssuedAt()
@@ -31,7 +35,7 @@ export async function signRsvpSession(inviteId: string) {
     .sign(key());
 }
 
-async function verify(token: string | undefined, kind: "admin" | "rsvp") {
+async function verify(token: string | undefined, kind: "admin" | "rsvp" | "me") {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
@@ -47,9 +51,11 @@ export async function verifyAdminSession(token: string | undefined): Promise<Adm
   return p ? { sub: p.sub as string, email: String(p.email ?? "") } : null;
 }
 
-export async function verifyRsvpSession(token: string | undefined): Promise<{ inviteId: string } | null> {
+export async function verifyRsvpSession(
+  token: string | undefined,
+): Promise<{ inviteId: string; guestId: string | null } | null> {
   const p = await verify(token, "rsvp");
-  return p ? { inviteId: p.sub as string } : null;
+  return p ? { inviteId: p.sub as string, guestId: typeof p.gid === "string" ? p.gid : null } : null;
 }
 
 export function cookieOptions(maxAgeSeconds: number) {
@@ -60,4 +66,18 @@ export function cookieOptions(maxAgeSeconds: number) {
     path: "/",
     maxAge: maxAgeSeconds,
   };
+}
+
+export async function signMe(guestId: string) {
+  return new SignJWT({ kind: "me" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(guestId)
+    .setIssuedAt()
+    .setExpirationTime(`${ME_DAYS}d`)
+    .sign(key());
+}
+
+export async function verifyMe(token: string | undefined): Promise<string | null> {
+  const p = await verify(token, "me");
+  return p ? (p.sub as string) : null;
 }

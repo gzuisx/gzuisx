@@ -40,6 +40,9 @@ create table if not exists guests (
   constraint guests_named_has_name check (is_companion or name is not null)
 );
 create index if not exists guests_invite_idx on guests(invite_id, position);
+-- Código pessoal que cada convidado cria na primeira vez (hash scrypt).
+alter table guests add column if not exists pin_hash text;
+alter table guests add column if not exists pin_set_at timestamptz;
 
 -- Histórico de respostas (auditoria: quem respondeu o quê e quando).
 create table if not exists rsvp_events (

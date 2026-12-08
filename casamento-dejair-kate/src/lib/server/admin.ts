@@ -26,6 +26,7 @@ type GuestRow = {
   is_companion: boolean;
   status: GuestStatus;
   responded_at: Date | null;
+  has_pin?: boolean;
 };
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -33,7 +34,7 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 export async function listInvites(client?: Queryable): Promise<AdminInvite[]> {
   const invites = await query<InviteRow>(`select * from invites order by label`, [], client);
   const guests = await query<GuestRow>(
-    `select id, invite_id, name, is_companion, status, responded_at from guests order by position, created_at`,
+    `select id, invite_id, name, is_companion, status, responded_at, pin_hash is not null as has_pin from guests order by position, created_at`,
     [],
     client,
   );
@@ -57,6 +58,7 @@ export async function listInvites(client?: Queryable): Promise<AdminInvite[]> {
       isCompanion: g.is_companion,
       status: g.status,
       respondedAt: iso(g.responded_at),
+      hasPin: !!g.has_pin,
     })),
   }));
 }
@@ -336,4 +338,13 @@ export function exportCsv(invites: AdminInvite[], siteUrl: string): string {
   );
   const safe = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, safeCell(String(v))])));
   return "﻿" + Papa.unparse(safe, { delimiter: ";" });
+}
+
+/** Zera o código pessoal de um convidado (ex.: esqueceu, ou alguém "pegou" o nome dele). */
+export async function resetGuestPin(guestId: string): Promise<boolean> {
+  const rows = await query(
+    `update guests set pin_hash = null, pin_set_at = null, updated_at = now() where id = $1 returning id`,
+    [guestId],
+  );
+  return rows.length === 1;
 }

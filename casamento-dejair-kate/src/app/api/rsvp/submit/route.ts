@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
     if (!sameOrigin(req)) return errorJson("Origem não permitida.", 403, "origin");
 
     const session = await verifyRsvpSession(req.cookies.get(RSVP_COOKIE)?.value);
-    if (!session) {
+    if (!session || !session.guestId) {
       return errorJson("Sua sessão expirou. Busque seu convite novamente para continuar.", 401, "session");
     }
 
@@ -20,12 +20,12 @@ export async function POST(req: NextRequest) {
     const parsed = rsvpSubmissionSchema.safeParse(await readJson(req, 16_000));
     if (!parsed.success) return errorJson("Resposta inválida. Revise o formulário.", 400, "invalid");
 
-    const result = await submitRsvp(session.inviteId, parsed.data.answers, parsed.data.message);
-    const invite = await getPublicInvite(session.inviteId);
+    const result = await submitRsvp(session.inviteId, session.guestId, parsed.data.answers, parsed.data.message);
+    const invite = await getPublicInvite(session.inviteId, session.guestId);
 
     const res = json({ result, invite });
     // Renova a sessão para permitir correções logo em seguida.
-    res.cookies.set(RSVP_COOKIE, await signRsvpSession(session.inviteId), cookieOptions(RSVP_SESSION_MINUTES * 60));
+    res.cookies.set(RSVP_COOKIE, await signRsvpSession(session.inviteId, session.guestId), cookieOptions(RSVP_SESSION_MINUTES * 60));
     return res;
   } catch (err) {
     if (err instanceof RsvpError) return errorJson(err.message, err.status, err.code);

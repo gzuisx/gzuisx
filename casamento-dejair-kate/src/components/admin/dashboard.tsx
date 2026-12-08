@@ -251,6 +251,25 @@ export function Dashboard() {
                           <span>{g.name ?? "Acompanhante (a definir)"}</span>
                           {g.isCompanion && g.name && <span className="opacity-70">· acomp.</span>}
                           <span className="sr-only">: {statusText[g.status]}</span>
+                          {g.hasPin && (
+                            <button
+                              type="button"
+                              title="Esta pessoa já criou o código pessoal. Clique para zerar (ela cria outro na próxima vez)."
+                              aria-label={`Zerar o código de ${g.name}`}
+                              className="opacity-70 hover:opacity-100"
+                              onClick={async () => {
+                                if (!window.confirm(`Zerar o código pessoal de ${g.name}? Na próxima vez, a pessoa cria um novo.`)) return;
+                                try {
+                                  await api(`/api/admin/guests/${g.id}/reset-pin`, { method: "POST" });
+                                  await load();
+                                } catch (err) {
+                                  window.alert(err instanceof Error ? err.message : "Não foi possível zerar o código.");
+                                }
+                              }}
+                            >
+                              🔒
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>

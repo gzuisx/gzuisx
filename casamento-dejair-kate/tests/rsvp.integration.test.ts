@@ -72,57 +72,78 @@ suite("RSVP com lista fechada (banco real)", async () => {
     expect((await rsvp.findInviteByName("João Carlos Silva")).status).toBe("found");
   });
 
-  it("registra a confirmação de cada pessoa com data e hora", async () => {
+  it("cada pessoa confirma só o próprio nome; os outros ficam como estão", async () => {
     const f = await family();
-    const inv = (await rsvp.findInviteByToken(f.link_token))!;
-    const [joao, maria, pedro] = inv.invite.guests;
-    const out = await rsvp.submitRsvp(f.id, [
-      { guestId: joao.id, attending: true },
-      { guestId: maria.id, attending: true },
-      { guestId: pedro.id, attending: false },
-    ], "Oba!");
-    expect(out.attending).toEqual(["João da Silva", "Maria da Silva"]);
-    expect(out.declined).toEqual(["Pedro da Silva"]);
-    expect(out.firstTime).toBe(true);
+    const found = await rsvp.findInviteByName("Maria Silva");
+    if (found.status !== "found") throw new Error("não achou");
+    const [joao, maria, pedro] = found.invite.guests;
+    expect(found.guestId).toBe(maria.id);
+    expect(found.invite.guests.map((g) => g.editable)).toEqual([false, true, false]);
+
+    const out = await rsvp.submitRsvp(f.id, maria.id, [{ guestId: maria.id, attending: true }], "Oba!");
+    expect(out).toMatchObject({ attending: ["Maria da Silva"], declined: [], firstTime: true });
     const rows = await query<{ status: string; responded_at: Date | null }>("select status, responded_at from guests where invite_id = $1 order by position", [f.id]);
-    expect(rows.map((r) => r.status)).toEqual(["attending", "attending", "declined"]);
-    expect(rows.every((r) => r.responded_at instanceof Date)).toBe(true);
+    expect(rows.map((r) => r.status)).toEqual(["pending", "attending", "pending"]);
+    expect(rows[1].responded_at).toBeInstanceOf(Date);
+
+    // Maria não pode responder pelo João nem pelo Pedro.
+    await expect(rsvp.submitRsvp(f.id, maria.id, [{ guestId: maria.id, attending: true }, { guestId: joao.id, attending: false }], undefined)).rejects.toMatchObject({ code: "not_yours" });
+    await expect(rsvp.submitRsvp(f.id, maria.id, [{ guestId: pedro.id, attending: true }], undefined)).rejects.toMatchObject({ code: "not_yours" });
+
+    // João responde depois, por conta própria.
+    await rsvp.submitRsvp(f.id, joao.id, [{ guestId: joao.id, attending: false }], undefined);
+    const after = await query<{ status: string }>("select status from guests where invite_id = $1 order by position", [f.id]);
+    expect(after.map((r) => r.status)).toEqual(["declined", "attending", "pending"]);
+    const [inv] = await query<{ guest_message: string }>("select guest_message from invites where id = $1", [f.id]);
+    expect(inv.guest_message).toBe("Maria da Silva: Oba!");
   });
 
-  it("impede adicionar uma quarta pessoa ou pessoa de outro convite", async () => {
+  it("impede responder por pessoa de outro convite ou inexistente", async () => {
     const f = await family();
     const other = await admin.createInvite({ label: "Outro", category: null, phone: null, notes: null, guests: [{ name: "Ana Souza", isCompanion: false }] });
     const [ana] = await query<{ id: string }>("select id from guests where invite_id = $1", [other.id]);
-    const inv = (await rsvp.findInviteByToken(f.link_token))!;
-    const base = inv.invite.guests.map((g) => ({ guestId: g.id, attending: true }));
+    const [joao] = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
+    const mine = { guestId: joao.id, attending: true };
 
-    await expect(rsvp.submitRsvp(f.id, [...base, { guestId: ana.id, attending: true }], undefined)).rejects.toMatchObject({ code: "foreign_guest" });
+    await expect(rsvp.submitRsvp(f.id, joao.id, [mine, { guestId: ana.id, attending: true }], undefined)).rejects.toMatchObject({ code: "foreign_guest" });
     await expect(
-      rsvp.submitRsvp(f.id, [...base, { guestId: "00000000-0000-4000-8000-000000000000", attending: true }], undefined),
+      rsvp.submitRsvp(f.id, joao.id, [mine, { guestId: "00000000-0000-4000-8000-000000000000", attending: true }], undefined),
     ).rejects.toMatchObject({ code: "foreign_guest" });
+    // Sessão com pessoa de outro convite não vale.
+    await expect(rsvp.submitRsvp(f.id, ana.id, [{ guestId: ana.id, attending: true }], undefined)).rejects.toMatchObject({ code: "not_found" });
     const [{ count }] = await query<{ count: string }>("select count(*) from guests where invite_id = $1", [f.id]);
     expect(Number(count)).toBe(3);
   });
 
-  it("recusa respostas duplicadas, incompletas ou com nome trocado", async () => {
+  it("link do convite: pede o nome e só aceita gente do convite", async () => {
     const f = await family();
-    const g = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
-    await expect(rsvp.submitRsvp(f.id, [g[0], g[0], g[1]].map((x) => ({ guestId: x.id, attending: true })), undefined)).rejects.toMatchObject({ code: "duplicate" });
-    await expect(rsvp.submitRsvp(f.id, [{ guestId: g[0].id, attending: true }], undefined)).rejects.toMatchObject({ code: "incomplete" });
+    const open = (await rsvp.findInviteByToken(f.link_token))!;
+    expect(open.guestId).toBeNull();
+    expect(open.invite.guests.every((g) => !g.editable)).toBe(true);
+    const pedro = open.invite.guests[2];
+    const picked = (await rsvp.findInviteByToken(f.link_token, pedro.id))!;
+    expect(picked.invite.youId).toBe(pedro.id);
+    expect(await rsvp.findInviteByToken(f.link_token, "00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("recusa respostas duplicadas, sem a própria pessoa ou com nome trocado", async () => {
+    const f = await family();
+    const [joao] = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
+    await expect(rsvp.submitRsvp(f.id, joao.id, [joao, joao].map((x) => ({ guestId: x.id, attending: true })), undefined)).rejects.toMatchObject({ code: "duplicate" });
+    await expect(rsvp.submitRsvp(f.id, joao.id, [], undefined)).rejects.toMatchObject({ code: "incomplete" });
     await expect(
-      rsvp.submitRsvp(f.id, g.map((x, i) => ({ guestId: x.id, attending: true, name: i === 0 ? "Fulano Penetra" : undefined })), undefined),
+      rsvp.submitRsvp(f.id, joao.id, [{ guestId: joao.id, attending: true, name: "Fulano Penetra" }], undefined),
     ).rejects.toMatchObject({ code: "rename" });
   });
 
   it("permite alterar a resposta sem duplicar registros", async () => {
     const f = await family();
-    const g = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
-    await rsvp.submitRsvp(f.id, g.map((x) => ({ guestId: x.id, attending: true })), undefined);
-    const second = await rsvp.submitRsvp(f.id, g.map((x) => ({ guestId: x.id, attending: false })), undefined);
+    const [joao] = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
+    await rsvp.submitRsvp(f.id, joao.id, [{ guestId: joao.id, attending: true }], undefined);
+    const second = await rsvp.submitRsvp(f.id, joao.id, [{ guestId: joao.id, attending: false }], undefined);
     expect(second.firstTime).toBe(false);
-    const rows = await query<{ status: string }>("select status from guests where invite_id = $1", [f.id]);
-    expect(rows).toHaveLength(3);
-    expect(rows.every((r) => r.status === "declined")).toBe(true);
+    const rows = await query<{ status: string }>("select status from guests where invite_id = $1 order by position", [f.id]);
+    expect(rows.map((r) => r.status)).toEqual(["declined", "pending", "pending"]);
     const [{ count }] = await query<{ count: string }>("select count(*) from rsvp_events where invite_id = $1", [f.id]);
     expect(Number(count)).toBe(2);
   });
@@ -132,19 +153,21 @@ suite("RSVP com lista fechada (banco real)", async () => {
       label: "Ana Souza", category: null, phone: null, notes: null,
       guests: [{ name: "Ana Souza", isCompanion: false }, { name: null, isCompanion: true }],
     });
-    const [{ link_token }] = await query<{ link_token: string }>("select link_token from invites where id = $1", [id]);
-    const [ana, comp] = (await rsvp.findInviteByToken(link_token))!.invite.guests;
-    await expect(rsvp.submitRsvp(id, [{ guestId: ana.id, attending: true }, { guestId: comp.id, attending: true }], undefined)).rejects.toMatchObject({ code: "companion_name" });
-    const ok = await rsvp.submitRsvp(id, [{ guestId: ana.id, attending: true }, { guestId: comp.id, attending: true, name: "Bruno Lima" }], undefined);
+    const found = await rsvp.findInviteByName("Ana Souza");
+    if (found.status !== "found") throw new Error("não achou");
+    const [ana, comp] = found.invite.guests;
+    expect(comp.editable).toBe(true);
+    await expect(rsvp.submitRsvp(id, ana.id, [{ guestId: ana.id, attending: true }, { guestId: comp.id, attending: true }], undefined)).rejects.toMatchObject({ code: "companion_name" });
+    const ok = await rsvp.submitRsvp(id, ana.id, [{ guestId: ana.id, attending: true }, { guestId: comp.id, attending: true, name: "Bruno Lima" }], undefined);
     expect(ok.attending).toEqual(["Ana Souza", "Bruno Lima"]);
   });
 
   it("bloqueia alterações depois do prazo", async () => {
     const f = await family();
-    const g = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
+    const [joao] = (await rsvp.findInviteByToken(f.link_token))!.invite.guests;
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-02-11T12:00:00-03:00"));
-    await expect(rsvp.submitRsvp(f.id, g.map((x) => ({ guestId: x.id, attending: true })), undefined)).rejects.toMatchObject({ code: "deadline" });
+    await expect(rsvp.submitRsvp(f.id, joao.id, [{ guestId: joao.id, attending: true }], undefined)).rejects.toMatchObject({ code: "deadline" });
     vi.useRealTimers();
   });
 

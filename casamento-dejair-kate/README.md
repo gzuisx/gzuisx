@@ -31,7 +31,11 @@ Convidado ──► nome e sobrenome (ou link individual) ──► servidor val
           ──► marca quem vai / não vai ──► servidor confere CADA pessoa ──► grava com data/hora
 ```
 
-- O convidado digita **nome e sobrenome**. O servidor procura esse nome entre as pessoas cadastradas (sem acento e sem diferenciar maiúsculas; o primeiro nome e o último sobrenome precisam bater) e abre o convite inteiro, com todos que foram chamados juntos. Só o primeiro nome não basta. Se dois convidados tiverem o mesmo nome e sobrenome, o site pede o nome do meio.
+- O convidado digita **nome e sobrenome** (sem acento e sem diferenciar maiúsculas; o primeiro nome e o último sobrenome precisam bater; quem foi cadastrado com um nome só, como "Raíssa", entra só com ele). Se dois convidados tiverem o mesmo nome, o site pede o nome do meio.
+- **Código pessoal (estilo amigo secreto):** na primeira vez, a pessoa cria um código de 4 a 8 números. Só depois disso ela vê o convite. Nas próximas vezes, precisa do código. Os códigos ficam guardados só como hash; 6 erros seguidos bloqueiam por 15 minutos.
+- **Cada um responde por si:** a pessoa vê todos os nomes do convite e a situação de cada um, mas só consegue alterar a própria presença (e vagas de acompanhante liberadas pelos noivos). O servidor recusa qualquer tentativa de alterar outra pessoa.
+- **Aparelho ligado à pessoa:** depois do código, o celular fica ligado àquela pessoa por 180 dias e não consegue buscar outros nomes. Para outra pessoa usar o mesmo celular, a primeira entra com o código e toca em **Sair**.
+- **Esqueceu o código, ou alguém pegou o nome de outra pessoa?** No painel, o cadeado 🔒 ao lado do nome zera o código; a pessoa cria outro na próxima vez.
 - Cada convite também tem um **link individual** opcional com token longo (`https://site/#convite=...`). O token fica depois do `#`, então nunca chega aos logs do servidor, e some da barra de endereço assim que o site abre.
 - O convidado **só vê as pessoas do próprio convite** e não consegue criar pessoas: vagas de acompanhante são liberadas pelos noivos no painel; o convidado só preenche o nome.
 - Toda validação acontece **no servidor** (rotas `/api/rsvp/*`). O navegador nunca recebe a lista de convidados, e a sessão de confirmação é um cookie `HttpOnly` assinado que expira em 30 min.

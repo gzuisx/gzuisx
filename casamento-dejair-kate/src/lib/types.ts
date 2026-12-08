@@ -8,8 +8,11 @@ export type PublicInvite = {
     name: string | null;
     isCompanion: boolean;
     status: GuestStatus;
+    /** A pessoa que está respondendo só pode alterar a própria linha (e vagas de acompanhante). */
+    editable: boolean;
   }[];
-  message: string | null;
+  /** Quem está respondendo. null = abriu pelo link do convite e ainda não escolheu o nome. */
+  youId: string | null;
   lastResponseAt: string | null;
   deadline: string;
   locked: boolean;
@@ -35,6 +38,8 @@ export type AdminGuest = {
   isCompanion: boolean;
   status: GuestStatus;
   respondedAt: string | null;
+  /** A pessoa já criou o código pessoal. */
+  hasPin: boolean;
 };
 
 export type AdminInvite = {
