@@ -32,9 +32,7 @@ Convidado ──► nome e sobrenome (ou link individual) ──► servidor val
 ```
 
 - O convidado digita **nome e sobrenome** (sem acento e sem diferenciar maiúsculas; o primeiro nome e o último sobrenome precisam bater; quem foi cadastrado com um nome só, como "Raíssa", entra só com ele). Se dois convidados tiverem o mesmo nome, o site pede o nome do meio.
-- **Uma pessoa responde pela família:** quem chega primeiro (pelo próprio nome ou pelo link do convite) cria o **código do convite** (4 a 8 números) e confirma todos os nomes do convite. Depois, qualquer pessoa da família entra com o próprio nome e o mesmo código para mudar a resposta. Os códigos ficam guardados só como hash; 6 erros seguidos bloqueiam o convite por 15 minutos.
-- **Aparelho ligado ao convite:** depois do código, o celular fica ligado àquele convite por 180 dias e não abre convites de outras famílias. Para usar o mesmo celular com outro convite, entre com o código e toque em **Sair**.
-- **Esqueceram o código, ou alguém de fora criou o código antes?** No painel, **🔒 zerar código** ao lado do nome do convite; a família cria outro na próxima vez.
+- **Uma pessoa responde pela família:** qualquer pessoa do convite digita o próprio nome (ou abre o link do convite) e confirma todos os nomes daquele convite. Depois, qualquer pessoa da família pode voltar e mudar a resposta. Só aparecem as pessoas do próprio convite; a lista completa nunca vai para o navegador.
 - Cada convite também tem um **link individual** opcional com token longo (`https://site/#convite=...`). O token fica depois do `#`, então nunca chega aos logs do servidor, e some da barra de endereço assim que o site abre.
 - O convidado **só vê as pessoas do próprio convite** e não consegue criar pessoas: vagas de acompanhante são liberadas pelos noivos no painel; o convidado só preenche o nome.
 - Toda validação acontece **no servidor** (rotas `/api/rsvp/*`). O navegador nunca recebe a lista de convidados, e a sessão de confirmação é um cookie `HttpOnly` assinado que expira em 30 min.

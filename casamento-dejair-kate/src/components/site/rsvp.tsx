@@ -22,27 +22,14 @@ import {
 } from "@/components/botanicals/botanicals";
 import { CalendarButton } from "./calendar-button";
 
-type Ident =
-  | { name: string; website: string }
-  | { token: string }
-  | { resume: true };
+type Ident = { name: string; website: string } | { token: string };
 
 type Stage =
   | { kind: "search" }
-  | {
-      kind: "pin";
-      mode: "create" | "enter";
-      firstName: string | null;
-      label: string;
-      ident: Ident;
-      resumed: boolean;
-    }
   | { kind: "form"; invite: PublicInvite; created: boolean }
   | { kind: "done"; invite: PublicInvite; result: RsvpResult };
 
-type LookupResponse =
-  | { step: "create_pin" | "enter_pin"; firstName: string | null; label: string }
-  | { step: "ok"; created: boolean; invite: PublicInvite };
+type LookupResponse = { step: "ok"; created: boolean; invite: PublicInvite };
 
 type Answer = { attending: boolean | null; name: string };
 
@@ -96,44 +83,24 @@ export function Rsvp() {
   };
 
   const lookup = useCallback(
-    async (ident: Ident, pin?: string, opts?: { silent?: boolean }) => {
+    async (ident: Ident) => {
       setBusy(true);
       setError(null);
-      const res = await post<LookupResponse>("/api/rsvp/lookup", {
-        ...ident,
-        ...(pin ? { pin } : {}),
-      });
+      const res = await post<LookupResponse>("/api/rsvp/lookup", ident);
       setBusy(false);
       if (!res.ok) {
-        if (!opts?.silent) setError(res.error);
+        setError(res.error);
         return;
       }
-      const d = res.data;
-      if (d.step === "ok") {
-        setStage({ kind: "form", invite: d.invite, created: d.created });
-      } else {
-        setStage({
-          kind: "pin",
-          mode: d.step === "create_pin" ? "create" : "enter",
-          firstName: d.firstName,
-          label: d.label,
-          ident,
-          resumed: "resume" in ident,
-        });
-      }
-      if (!opts?.silent) focusPanel();
+      setStage({ kind: "form", invite: res.data.invite, created: false });
+      focusPanel();
     },
     [],
   );
 
   useEffect(() => {
     const m = window.location.hash.match(/^#convite=([A-Za-z0-9_-]{22,64})$/);
-    if (!m) {
-      // Aparelho já ligado a alguém? Vai direto para o código dessa pessoa.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      void lookup({ resume: true }, undefined, { silent: true });
-      return;
-    }
+    if (!m) return;
     // Link do convite: https://site/#convite=TOKEN
     // Remove o token da barra de endereço (não fica em prints nem no histórico)
     history.replaceState(
@@ -144,6 +111,7 @@ export function Rsvp() {
     document
       .getElementById("confirmar")
       ?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void lookup({ token: m[1] });
   }, [lookup]);
 
@@ -210,8 +178,8 @@ export function Rsvp() {
             Confirme sua <em className="text-manga">presença</em>
           </h2>
           <p className="reveal mx-auto mt-5 max-w-xl text-[1.05rem] text-paper/80 lg:mx-0">
-            Procure seu nome: uma pessoa de cada convite confirma a presença de
-            todos. Responda até{" "}
+            Procure seu nome: uma pessoa de cada convite pode confirmar a
+            presença de todos. Responda até{" "}
             <strong className="font-semibold text-paper">
               {wedding.rsvpDeadline.long}
             </strong>
@@ -234,32 +202,14 @@ export function Rsvp() {
               {stage.kind === "search" && (
                 <SearchForm busy={busy} error={error} onSubmit={lookup} />
               )}
-              {stage.kind === "pin" && (
-                <PinForm
-                  key={`${stage.mode}-${stage.label}`}
-                  mode={stage.mode}
-                  firstName={stage.firstName}
-                  label={stage.label}
-                  resumed={stage.resumed}
-                  busy={busy}
-                  error={error}
-                  onSubmit={(pin) => void lookup(stage.ident, pin)}
-                  onBack={toSearch}
-                />
-              )}
               {stage.kind === "form" && (
                 <AnswerForm
                   invite={stage.invite}
                   created={stage.created}
                   onLogout={async () => {
-                    const out = await post("/api/rsvp/logout", {});
-                    if (out.ok) {
-                      toSearch();
-                      focusPanel();
-                    } else {
-                      // Sessão expirou: pede o código de novo.
-                      void lookup({ resume: true });
-                    }
+                    await post("/api/rsvp/logout", {});
+                    toSearch();
+                    focusPanel();
                   }}
                   onDone={(invite, result) => {
                     setStage({ kind: "done", invite, result });
@@ -399,137 +349,6 @@ function SearchForm({
 }
 
 /* -------------------------------------------------------------------------- */
-
-function PinForm({
-  mode,
-  firstName: name,
-  label,
-  resumed,
-  busy,
-  error,
-  onSubmit,
-  onBack,
-}: {
-  mode: "create" | "enter";
-  firstName: string | null;
-  label: string;
-  resumed: boolean;
-  busy: boolean;
-  error: string | null;
-  onSubmit: (pin: string) => void;
-  onBack: () => void;
-}) {
-  const [pin, setPin] = useState("");
-  const [again, setAgain] = useState("");
-  const [local, setLocal] = useState<string | null>(null);
-  const [help, setHelp] = useState(false);
-  const clean = (v: string) => v.replace(/\D/g, "").slice(0, 8);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setLocal(null);
-    if (pin.length < 4) return setLocal("Use de 4 a 8 números.");
-    if (mode === "create" && pin !== again)
-      return setLocal("Os dois códigos não são iguais. Digite de novo.");
-    onSubmit(pin);
-  };
-  const shown = local ?? error;
-  const field = "field text-center font-mono text-[1.4rem] tracking-[0.5em]";
-  return (
-    <form onSubmit={submit}>
-      <div className="flex items-start gap-4">
-        <Sunburst className="mt-1 size-8 shrink-0" />
-        <div>
-          <p className="kicker text-papaia-deep">{label}</p>
-          <h3 className="mt-1 font-display text-[1.7rem] leading-tight">
-            {mode === "create"
-              ? `${name ? `${name}, crie` : "Crie"} o código do convite`
-              : `${name ? `Olá, ${name}! ` : ""}Digite o código do convite`}
-          </h3>
-          <p className="mt-1 text-ink-soft">
-            {mode === "create"
-              ? "Com ele, você confirma a presença de todos do convite e pode mudar a resposta depois. Use de 4 a 8 números, guarde bem e, se quiser, passe para sua família."
-              : "É o código criado na primeira vez por alguém do seu convite."}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-8 grid max-w-md gap-5">
-        <label className="block">
-          <span className="mb-2 block text-[0.92rem] font-semibold">
-            {mode === "create" ? "Novo código" : "Código do convite"}
-          </span>
-          <input
-            className={field}
-            type="password"
-            inputMode="numeric"
-            autoComplete={mode === "create" ? "new-password" : "current-password"}
-            pattern="[0-9]*"
-            value={pin}
-            onChange={(e) => setPin(clean(e.target.value))}
-            autoFocus
-            required
-          />
-        </label>
-        {mode === "create" && (
-          <label className="block">
-            <span className="mb-2 block text-[0.92rem] font-semibold">
-              Repita o código
-            </span>
-            <input
-              className={field}
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              pattern="[0-9]*"
-              value={again}
-              onChange={(e) => setAgain(clean(e.target.value))}
-              required
-            />
-          </label>
-        )}
-      </div>
-
-      {shown && (
-        <p
-          role="alert"
-          className="mt-6 border-l-[3px] border-hibisco bg-blush/60 px-4 py-3 text-[0.98rem] text-ink"
-        >
-          {shown}
-        </p>
-      )}
-
-      <div className="mt-8 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {resumed ? (
-          <button
-            type="button"
-            onClick={() => setHelp((h) => !h)}
-            className="ink-link self-center py-2 text-ink-soft sm:self-auto"
-          >
-            Não é você?
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onBack}
-            className="ink-link self-center py-2 text-ink-soft sm:self-auto"
-          >
-            Voltar
-          </button>
-        )}
-        <button type="submit" disabled={busy} className="btn w-full sm:w-auto">
-          {busy ? "Conferindo…" : mode === "create" ? "Criar código e abrir convite" : "Abrir meu convite"}
-        </button>
-      </div>
-      {resumed && help && (
-        <p className="mt-5 text-[0.95rem] text-ink-soft">
-          Este aparelho está ligado ao convite &ldquo;{label}&rdquo;. Para abrir
-          outro convite, entre com o código deste e toque em &ldquo;Sair&rdquo;, ou
-          use outro celular. Esqueceram o código? Fale com os noivos.
-        </p>
-      )}
-    </form>
-  );
-}
 
 const STATUS_TEXT: Record<PublicInvite["guests"][number]["status"], string> = {
   attending: "Confirmou",
@@ -815,7 +634,7 @@ function AnswerForm({
           onClick={onLogout}
           className="ink-link self-center py-2 text-ink-soft sm:self-auto"
         >
-          {expired ? "Entrar de novo" : "Sair"}
+          {expired ? "Buscar convite novamente" : "Não é você? Voltar"}
         </button>
         {!invite.locked && (
           <button

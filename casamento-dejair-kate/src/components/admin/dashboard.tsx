@@ -244,24 +244,6 @@ export function Dashboard() {
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <h2 className="font-display text-[1.35rem] leading-tight">{i.label}</h2>
                       {i.category && <span className="kicker text-[0.65rem] text-papaia-deep">{i.category}</span>}
-                      {i.hasPin && (
-                        <button
-                          type="button"
-                          title="A família já criou o código do convite. Clique para zerar (eles criam outro na próxima vez)."
-                          className="inline-flex items-center gap-1 text-[0.8rem] text-ink-mute hover:text-hibisco-deep"
-                          onClick={async () => {
-                            if (!window.confirm(`Zerar o código do convite "${i.label}"? Na próxima vez, quem entrar cria um novo.`)) return;
-                            try {
-                              await api(`/api/admin/invites/${i.id}/reset-pin`, { method: "POST" });
-                              await load();
-                            } catch (err) {
-                              window.alert(err instanceof Error ? err.message : "Não foi possível zerar o código.");
-                            }
-                          }}
-                        >
-                          🔒 <span className="underline decoration-dotted">zerar código</span>
-                        </button>
-                      )}
                     </div>
                     <ul className="mt-3 flex flex-wrap gap-2">
                       {i.guests.map((g) => (
