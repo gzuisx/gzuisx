@@ -34,6 +34,23 @@ export function fullNameMatches(typed: string, registered: string): boolean {
   return t.every((part) => r.includes(part));
 }
 
+/**
+ * Palavras usadas na busca por família: tira "família", conectores e
+ * palavras muito curtas. "Família Macárias" → ["macarias"].
+ */
+export function searchTokens(input: string): string[] {
+  return tokens(input).filter((t) => t.length >= 3 && t !== "familia");
+}
+
+/**
+ * Todas as palavras buscadas aparecem (inteiras) no texto cadastrado.
+ * Com surnamesOnly, ignora o primeiro nome (buscar "Maria" não abre convites).
+ */
+export function containsAllWords(typed: string[], registered: string, surnamesOnly = false): boolean {
+  const r = new Set(tokens(registered).slice(surnamesOnly ? 1 : 0));
+  return typed.length > 0 && typed.every((t) => r.has(t));
+}
+
 /** Código interno do convite (não é mostrado aos convidados): 8 caracteres, sem letras/números ambíguos (0/O, 1/I). */
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

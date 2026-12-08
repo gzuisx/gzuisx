@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { wedding } from "@/config/wedding";
-import { fullNameMatches } from "../text";
+import { containsAllWords, firstName, fullNameMatches, searchTokens } from "../text";
 import type { GuestStatus, PublicInvite, RsvpAnswer, RsvpResult } from "../types";
 import { hashPassword, verifyPassword } from "./crypto";
 import { query, transaction, type Queryable } from "./db";
@@ -57,22 +57,59 @@ function toPublic(invite: InviteRow, guests: GuestRow[], youId: string | null, s
   };
 }
 
-export type NameLookup =
-  | { status: "found"; id: string; guestId: string; invite: PublicInvite }
-  | { status: "not_found" | "ambiguous" };
+export type InviteOption = { id: string; label: string; people: string[] };
 
-/** Encontra a pessoa pelo nome completo e devolve o convite dela. */
+export type NameLookup =
+  | { status: "found"; id: string; guestId: string | null }
+  | { status: "choose"; options: InviteOption[] }
+  | { status: "not_found" | "too_many" };
+
+const MAX_OPTIONS = 8;
+
+/**
+ * Busca do convidado: pelo nome completo de alguém do convite ou pelo nome da
+ * família ("Macárias" encontra "Família Macárias", mesmo que nem todos tenham
+ * esse sobrenome). Uma família só abre direto; várias viram uma lista.
+ */
 export async function findInviteByName(name: string): Promise<NameLookup> {
   if (name.trim().length < 2) return { status: "not_found" };
-  const rows = await query<{ id: string; invite_id: string; name: string }>(
-    `select id, invite_id, name from guests where name is not null and not is_companion`,
-  );
-  const matches = rows.filter((g) => fullNameMatches(name, g.name));
-  if (matches.length === 0) return { status: "not_found" };
-  if (matches.length > 1) return { status: "ambiguous" };
-  const { id: guestId, invite_id } = matches[0];
-  const invite = await getPublicInvite(invite_id, guestId, false);
-  return invite ? { status: "found", id: invite_id, guestId, invite } : { status: "not_found" };
+  const [guests, invites] = await Promise.all([
+    query<{ id: string; invite_id: string; name: string }>(
+      `select id, invite_id, name from guests where name is not null and not is_companion order by position`,
+    ),
+    query<{ id: string; label: string }>(`select id, label from invites`),
+  ]);
+
+  // 1) Nome completo de uma pessoa
+  const people = guests.filter((g) => fullNameMatches(name, g.name));
+  let inviteIds = [...new Set(people.map((g) => g.invite_id))];
+  if (inviteIds.length === 1) {
+    return { status: "found", id: inviteIds[0], guestId: people.length === 1 ? people[0].id : null };
+  }
+
+  // 2) Nome da família (no nome do convite ou no nome de alguém dele)
+  if (inviteIds.length === 0) {
+    const words = searchTokens(name);
+    if (words.length === 0) return { status: "not_found" };
+    const ids = new Set<string>();
+    for (const i of invites) if (containsAllWords(words, i.label)) ids.add(i.id);
+    for (const g of guests) if (containsAllWords(words, g.name, true)) ids.add(g.invite_id);
+    inviteIds = [...ids];
+    if (inviteIds.length === 1) return { status: "found", id: inviteIds[0], guestId: null };
+  }
+
+  if (inviteIds.length === 0) return { status: "not_found" };
+  if (inviteIds.length > MAX_OPTIONS) return { status: "too_many" };
+  const byInvite = new Map<string, string[]>();
+  for (const g of guests) {
+    if (!inviteIds.includes(g.invite_id)) continue;
+    byInvite.set(g.invite_id, [...(byInvite.get(g.invite_id) ?? []), firstName(g.name)]);
+  }
+  const options = invites
+    .filter((i) => inviteIds.includes(i.id))
+    .map((i) => ({ id: i.id, label: i.label, people: byInvite.get(i.id) ?? [] }))
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  return { status: "choose", options };
 }
 
 /**

@@ -190,3 +190,7 @@ export async function listGiftNotices(): Promise<{ items: AdminGiftNotice[]; tot
   }));
   return { items, total: items.reduce((s, i) => s + i.amount, 0) };
 }
+
+export async function deleteGiftNotice(id: string): Promise<boolean> {
+  return (await query(`delete from gift_notices where id = $1 returning id`, [id])).length > 0;
+}

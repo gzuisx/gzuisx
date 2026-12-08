@@ -3,6 +3,7 @@ import { z } from "zod";
 import { errorJson, handleError, ipKey, json, readJson, sameOrigin, wait } from "@/lib/server/http";
 import { currentHits, pruneRateLimits, registerHit } from "@/lib/server/rate-limit";
 import { findInviteByName, findInviteByToken, getPublicInvite } from "@/lib/server/rsvp";
+import { query } from "@/lib/server/db";
 import { ME_COOKIE, RSVP_COOKIE, RSVP_SESSION_MINUTES, cookieOptions, signRsvpSession } from "@/lib/server/session";
 
 const WINDOW = 15 * 60; // 15 minutos
@@ -11,6 +12,7 @@ const MAX_LOOKUPS = 40; // buscas totais por IP na janela
 
 const bodySchema = z.union([
   z.object({ token: z.string().min(1).max(80) }),
+  z.object({ inviteId: z.string().uuid() }),
   z.object({
     name: z.string().trim().min(2).max(120),
     // Campo-isca invisível: robôs costumam preenchê-lo.
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const parsed = bodySchema.safeParse(await readJson(req, 4_000));
     if (!parsed.success) {
-      return errorJson("Digite seu nome e sobrenome, como estão no convite.", 400, "invalid");
+      return errorJson("Digite o nome da sua família ou o seu nome e sobrenome.", 400, "invalid");
     }
     const body = parsed.data;
 
@@ -48,14 +50,21 @@ export async function POST(req: NextRequest) {
     let guestId: string | null = null;
     if ("token" in body) {
       inviteId = (await findInviteByToken(body.token))?.id ?? null;
+    } else if ("inviteId" in body) {
+      // Escolha na lista de famílias encontradas
+      const rows = await query<{ id: string }>(`select id from invites where id = $1`, [body.inviteId]);
+      inviteId = rows[0]?.id ?? null;
     } else {
       const result = await findInviteByName(body.name);
-      if (result.status === "ambiguous") {
+      if (result.status === "too_many") {
         return errorJson(
-          "Há mais de um convidado com esse nome. Digite seu nome completo, com o nome do meio, ou fale com os noivos.",
+          "Encontramos muitas famílias com esse nome. Digite também o nome de alguém da família, por exemplo \"Maria da Silva\".",
           409,
-          "ambiguous",
+          "too_many",
         );
+      }
+      if (result.status === "choose") {
+        return json({ step: "choose", options: result.options });
       }
       if (result.status === "found") {
         inviteId = result.id;
@@ -67,7 +76,7 @@ export async function POST(req: NextRequest) {
       await registerHit(failKey, WINDOW);
       await wait(350 + Math.random() * 300); // desacelera tentativas automáticas
       return errorJson(
-        "Não encontramos esse nome na lista. Digite nome e sobrenome como estão no convite. Se o problema continuar, fale com os noivos.",
+        "Não encontramos esse nome na lista. Tente o sobrenome da família ou seu nome e sobrenome. Se o problema continuar, fale com os noivos.",
         404,
         "not_found",
       );

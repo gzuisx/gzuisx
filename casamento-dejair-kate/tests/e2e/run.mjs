@@ -57,6 +57,12 @@ await check("nome que não está na lista é recusado", async () => {
   const r = await api("/api/rsvp/lookup", { body: { name: "Carlos Penetra" } });
   assert.equal(r.status, 404);
 });
+await check("sobrenome da família abre o convite", async () => {
+  const r = await api("/api/rsvp/lookup", { body: { name: "Família Silva" } });
+  assert.equal(r.status, 200);
+  const data = await r.json();
+  assert.equal(data.invite.label, "Família Silva");
+});
 await check("nome e sobrenome abrem o convite da família inteira", async () => {
   const r = await api("/api/rsvp/lookup", { body: { name: "joao silva" } });
   assert.equal(r.status, 200);
@@ -133,7 +139,7 @@ await check("pessoa busca o nome e confirma a família", async () => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${BASE}/#confirmar`);
-  await page.getByLabel("Seu nome completo").fill("Ana Souza");
+  await page.getByLabel("Família ou nome completo").fill("Ana Souza");
   await page.getByRole("button", { name: "Buscar meu convite" }).click();
   await page.getByText("Olá, Ana!").waitFor({ timeout: 15000 });
   const groups = page.getByRole("radiogroup", { name: /Presença de/ });
@@ -164,7 +170,7 @@ await check("convidado não encontrado recebe orientação", async () => {
   const ctx = await browser.newContext({ ...devices["Pixel 7"], extraHTTPHeaders: { "X-Forwarded-For": freshIp() } });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/#confirmar`);
-  await page.getByLabel("Seu nome completo").fill("Alguém Sem Convite");
+  await page.getByLabel("Família ou nome completo").fill("Alguém Sem Convite");
   await page.getByRole("button", { name: "Buscar meu convite" }).click();
   await page.getByRole("alert").getByText(/Não encontramos esse nome/).waitFor({ timeout: 10000 });
   if (SHOTS) await page.locator("#confirmar").screenshot({ path: `${SHOTS}/rsvp-erro-mobile.png` });

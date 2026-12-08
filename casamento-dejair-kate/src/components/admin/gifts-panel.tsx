@@ -29,6 +29,16 @@ export function GiftsPanel() {
     }
   }, []);
 
+  const remove = async (g: AdminGiftNotice) => {
+    if (!window.confirm(`Excluir o presente de ${g.giverName} (${g.giftName})? Esta ação não pode ser desfeita.`)) return;
+    try {
+      await api(`/api/admin/gifts/${g.id}`, { method: "DELETE" });
+      void load();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Erro ao excluir.");
+    }
+  };
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
@@ -70,7 +80,12 @@ export function GiftsPanel() {
                 </p>
                 {g.message && <p className="mt-1 text-[0.95rem] italic text-ink-soft">“{g.message}”</p>}
               </div>
-              <p className="font-display tabular text-xl text-ink">{formatBRL(g.amount)}</p>
+              <div className="flex items-baseline gap-4 sm:justify-end">
+                <p className="font-display tabular text-xl text-ink">{formatBRL(g.amount)}</p>
+                <button type="button" onClick={() => remove(g)} className="ink-link text-[0.85rem] text-ink-mute hover:text-hibisco-deep">
+                  Excluir
+                </button>
+              </div>
             </li>
           ))}
         </ul>

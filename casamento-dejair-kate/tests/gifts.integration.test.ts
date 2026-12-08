@@ -75,6 +75,13 @@ suite("Avisos de presente (banco real)", async () => {
     }
   });
 
+  it("noivos podem excluir um aviso", async () => {
+    const gift = wedding.gifts.items[0];
+    const r = await gifts.recordGiftNotice({ giftId: gift.id, name: "Teste da Silva", email: "t@example.com", message: null });
+    expect(await gifts.deleteGiftNotice(r!.id)).toBe(true);
+    expect(await gifts.deleteGiftNotice(r!.id)).toBe(false);
+  });
+
   it("recusa presente que não está na lista", async () => {
     expect(await gifts.recordGiftNotice({ giftId: "nao-existe", name: "A B", email: "a@b.com", message: null })).toBeNull();
   });

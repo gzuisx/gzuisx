@@ -22,14 +22,19 @@ import {
 } from "@/components/botanicals/botanicals";
 import { CalendarButton } from "./calendar-button";
 
-type Ident = { name: string; website: string } | { token: string };
+type Ident = { name: string; website: string } | { token: string } | { inviteId: string };
+
+type InviteOption = { id: string; label: string; people: string[] };
 
 type Stage =
   | { kind: "search" }
+  | { kind: "choose"; options: InviteOption[] }
   | { kind: "form"; invite: PublicInvite; created: boolean }
   | { kind: "done"; invite: PublicInvite; result: RsvpResult };
 
-type LookupResponse = { step: "ok"; created: boolean; invite: PublicInvite };
+type LookupResponse =
+  | { step: "ok"; created: boolean; invite: PublicInvite }
+  | { step: "choose"; options: InviteOption[] };
 
 type Answer = { attending: boolean | null; name: string };
 
@@ -92,7 +97,11 @@ export function Rsvp() {
         setError(res.error);
         return;
       }
-      setStage({ kind: "form", invite: res.data.invite, created: false });
+      if (res.data.step === "choose") {
+        setStage({ kind: "choose", options: res.data.options });
+      } else {
+        setStage({ kind: "form", invite: res.data.invite, created: false });
+      }
       focusPanel();
     },
     [],
@@ -202,6 +211,15 @@ export function Rsvp() {
               {stage.kind === "search" && (
                 <SearchForm busy={busy} error={error} onSubmit={lookup} />
               )}
+              {stage.kind === "choose" && (
+                <ChooseInvite
+                  options={stage.options}
+                  busy={busy}
+                  error={error}
+                  onPick={(id) => lookup({ inviteId: id })}
+                  onBack={toSearch}
+                />
+              )}
               {stage.kind === "form" && (
                 <AnswerForm
                   invite={stage.invite}
@@ -279,8 +297,9 @@ function SearchForm({
             Encontre seu convite
           </h3>
           <p className="mt-1 text-ink-soft">
-            Digite seu nome e sobrenome, como estão no convite. Você vai poder
-            confirmar todas as pessoas do seu convite.
+            Digite o sobrenome da sua família (por exemplo, &ldquo;Silva&rdquo;)
+            ou o seu nome e sobrenome. Qualquer pessoa da família pode
+            confirmar a presença de todos.
           </p>
         </div>
       </div>
@@ -288,18 +307,18 @@ function SearchForm({
       <div className="mt-8 max-w-md">
         <label className="block">
           <span className="mb-2 block text-[0.92rem] font-semibold">
-            Seu nome completo
+            Família ou nome completo
           </span>
           <input
             name="name"
             required
             minLength={2}
             maxLength={120}
-            autoComplete="name"
+            autoComplete="off"
             autoCapitalize="words"
             enterKeyHint="search"
             className="field"
-            placeholder="Ex.: Maria da Silva"
+            placeholder="Ex.: Silva ou Maria da Silva"
           />
         </label>
       </div>
@@ -345,6 +364,62 @@ function SearchForm({
         {busy ? "Procurando…" : "Buscar meu convite"}
       </button>
     </form>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function ChooseInvite({
+  options,
+  busy,
+  error,
+  onPick,
+  onBack,
+}: {
+  options: InviteOption[];
+  busy: boolean;
+  error: string | null;
+  onPick: (id: string) => void;
+  onBack: () => void;
+}) {
+  return (
+    <div>
+      <div className="flex items-start gap-4">
+        <Sunburst className="mt-1 size-8 shrink-0" />
+        <div>
+          <h3 className="font-display text-[1.7rem] leading-tight">Qual é a sua família?</h3>
+          <p className="mt-1 text-ink-soft">Encontramos mais de um convite. Toque no seu.</p>
+        </div>
+      </div>
+      <ul className="mt-7 divide-y divide-dashed divide-ink/25 border-y border-dashed border-ink/25">
+        {options.map((o) => (
+          <li key={o.id}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onPick(o.id)}
+              className="group flex w-full items-center justify-between gap-4 py-4 text-left"
+            >
+              <span>
+                <span className="block font-display text-[1.3rem] leading-snug">{o.label}</span>
+                {o.people.length > 0 && (
+                  <span className="block text-[0.95rem] text-ink-soft">{joinNames(o.people)}</span>
+                )}
+              </span>
+              <span aria-hidden className="text-hibisco-deep transition-transform group-hover:translate-x-1">→</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="mt-6 border-l-[3px] border-hibisco bg-blush/60 px-4 py-3 text-[0.98rem] text-ink">
+          {error}
+        </p>
+      )}
+      <button type="button" onClick={onBack} className="ink-link mt-6 text-[0.95rem] text-hibisco-deep">
+        Não está aqui? Buscar de novo
+      </button>
+    </div>
   );
 }
 

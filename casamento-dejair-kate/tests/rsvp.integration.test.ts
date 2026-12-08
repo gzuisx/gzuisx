@@ -48,7 +48,8 @@ suite("RSVP com lista fechada (banco real)", async () => {
     expect((await rsvp.findInviteByName("joao silva")).status).toBe("found");
     expect((await rsvp.findInviteByName("MARIA DA SILVA")).status).toBe("found");
     expect((await rsvp.findInviteByName("Maria")).status).toBe("not_found");
-    expect((await rsvp.findInviteByName("Silva")).status).toBe("not_found");
+    expect((await rsvp.findInviteByName("Silva")).status).toBe("found"); // nome da família
+    expect((await rsvp.findInviteByName("família silva")).status).toBe("found");
     expect((await rsvp.findInviteByName("Carlos Penetra")).status).toBe("not_found");
     expect((await rsvp.findInviteByName("João Pereira")).status).toBe("not_found");
     expect(await rsvp.findInviteByToken(f.link_token)).not.toBeNull();
@@ -61,23 +62,48 @@ suite("RSVP com lista fechada (banco real)", async () => {
     const found = await rsvp.findInviteByName("Pedro Silva");
     expect(found.status).toBe("found");
     if (found.status !== "found") return;
-    expect(found.invite.guests.map((g) => g.name)).toEqual(["João da Silva", "Maria da Silva", "Pedro da Silva"]);
-    expect(JSON.stringify(found)).not.toContain("Ana Souza");
+    const inv = (await rsvp.getPublicInvite(found.id, found.guestId))!;
+    expect(inv.guests.map((g) => g.name)).toEqual(["João da Silva", "Maria da Silva", "Pedro da Silva"]);
+    expect(JSON.stringify(inv)).not.toContain("Ana Souza");
   });
 
   it("não abre convite quando o nome é de duas pessoas diferentes", async () => {
     await family();
     await admin.createInvite({ label: "Outro João", category: null, phone: null, notes: null, guests: [{ name: "João Carlos da Silva", isCompanion: false }] });
-    expect((await rsvp.findInviteByName("João Silva")).status).toBe("ambiguous");
+    const amb = await rsvp.findInviteByName("João Silva");
+    expect(amb.status).toBe("choose");
+    if (amb.status === "choose") expect(amb.options.map((o) => o.label)).toEqual(["Família Silva", "Outro João"]);
     expect((await rsvp.findInviteByName("João Carlos Silva")).status).toBe("found");
+  });
+
+  it("busca pelo nome da família, mesmo com sobrenomes diferentes", async () => {
+    await admin.createInvite({
+      label: "Família Macárias",
+      category: null,
+      phone: null,
+      notes: null,
+      guests: [
+        { name: "José Macárias", isCompanion: false },
+        { name: "Ana Paula Ribeiro", isCompanion: false },
+      ],
+    });
+    await admin.createInvite({ label: "Macárias (primos)", category: null, phone: null, notes: null, guests: [{ name: "Rui Macárias", isCompanion: false }] });
+    const r = await rsvp.findInviteByName("macarias");
+    expect(r.status).toBe("choose");
+    if (r.status === "choose") {
+      expect(r.options).toHaveLength(2);
+      expect(r.options.find((o) => o.label === "Família Macárias")!.people).toEqual(["José", "Ana"]);
+    }
+    const one = await rsvp.findInviteByName("Ribeiro");
+    expect(one).toMatchObject({ status: "found", guestId: null });
+    expect((await rsvp.findInviteByName("Ana Paula Ribeiro")).status).toBe("found");
+    expect((await rsvp.findInviteByName("de")).status).toBe("not_found");
   });
 
   it("quem entra pelo convite confirma a família toda", async () => {
     const f = await family();
     const found = await rsvp.findInviteByName("Maria Silva");
     if (found.status !== "found") throw new Error("não achou");
-    // Antes do código, nada é editável.
-    expect(found.invite.guests.every((g) => !g.editable)).toBe(true);
     const inv = (await rsvp.getPublicInvite(f.id, found.guestId))!;
     expect(inv.guests.every((g) => g.editable)).toBe(true);
     const [joao, maria, pedro] = inv.guests;
