@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
     if (!sameOrigin(req)) return errorJson("Origem não permitida.", 403, "origin");
 
     const session = await verifyRsvpSession(req.cookies.get(RSVP_COOKIE)?.value);
-    if (!session || !session.guestId) {
+    if (!session) {
       return errorJson("Sua sessão expirou. Busque seu convite novamente para continuar.", 401, "session");
     }
 

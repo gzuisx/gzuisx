@@ -6,8 +6,9 @@ import {
   createOrCheckPin,
   findInviteByName,
   findInviteByToken,
-  getIdentity,
+  getInviteAccess,
   getPublicInvite,
+  guestName,
 } from "@/lib/server/rsvp";
 import {
   ME_COOKIE,
@@ -24,12 +25,12 @@ import { firstName } from "@/lib/text";
 const WINDOW = 15 * 60; // 15 minutos
 const MAX_FAILURES = 8; // buscas erradas por IP na janela
 const MAX_LOOKUPS = 40; // buscas totais por IP na janela
-const MAX_PIN_FAILURES = 6; // códigos errados por pessoa na janela
+const MAX_PIN_FAILURES = 6; // códigos errados por convite na janela
 
 const pin = z.string().trim().max(20).optional();
 const bodySchema = z.union([
   z.object({ resume: z.literal(true), pin }),
-  z.object({ token: z.string().min(1).max(80), guestId: z.string().uuid().optional(), pin }),
+  z.object({ token: z.string().min(1).max(80), pin }),
   z.object({
     name: z.string().trim().min(2).max(120),
     pin,
@@ -40,11 +41,11 @@ const bodySchema = z.union([
 
 /**
  * Fluxo do convidado (tudo validado aqui no servidor):
- *  1. A pessoa se identifica (nome, link do convite + nome, ou o próprio
- *     aparelho, que fica ligado a ela).
- *  2. Na primeira vez cria um código pessoal; nas próximas, digita o código.
- *  3. Só então vê o convite e pode alterar a própria presença.
- * Um aparelho ligado a uma pessoa não consegue buscar outros nomes.
+ *  1. Alguém da família chega ao convite: pelo próprio nome, pelo link do
+ *     convite ou pelo aparelho, que fica ligado ao convite.
+ *  2. Na primeira vez cria o código do convite; nas próximas, digita o código.
+ *  3. Só então vê o convite e confirma a presença de todos dele.
+ * Um aparelho ligado a um convite não consegue buscar nomes de outros convites.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -67,40 +68,34 @@ export async function POST(req: NextRequest) {
     }
     const body = parsed.data;
     const meId = await verifyMe(req.cookies.get(ME_COOKIE)?.value);
-    const me = meId ? await getIdentity(meId) : null;
+    const me = meId ? await getInviteAccess(meId) : null;
 
-    // 1. Quem é a pessoa?
+    // 1. Qual convite?
+    let inviteId: string | null = null;
     let guestId: string | null = null;
     if ("resume" in body) {
-      if (!me) return errorJson("Nenhuma pessoa ligada a este aparelho.", 404, "no_identity");
-      guestId = me.guestId;
+      if (!me) return errorJson("Nenhum convite ligado a este aparelho.", 404, "no_identity");
+      inviteId = me.inviteId;
+    } else if ("token" in body) {
+      inviteId = (await findInviteByToken(body.token))?.id ?? null;
     } else {
-      if ("token" in body) {
-        const found = await findInviteByToken(body.token, body.guestId);
-        if (found && !found.guestId) {
-          // Link do convite sem nome escolhido: mostra só os nomes para a pessoa tocar no dela.
-          if (me && me.inviteId !== found.id) return lockedError(me.name);
-          const people = found.invite.guests.filter((g) => !g.isCompanion).map((g) => ({ id: g.id, name: g.name }));
-          return json({ step: "pick", label: found.invite.label, people });
-        }
-        guestId = found?.guestId ?? null;
-      } else {
-        // Aparelho já ligado a alguém: não deixa ficar buscando outros nomes.
-        if (me) return lockedError(me.name);
-        const result = await findInviteByName(body.name);
-        if (result.status === "ambiguous") {
-          return errorJson(
-            "Há mais de um convidado com esse nome. Digite seu nome completo, com o nome do meio, ou fale com os noivos.",
-            409,
-            "ambiguous",
-          );
-        }
-        if (result.status === "found") guestId = result.guestId;
+      const result = await findInviteByName(body.name);
+      if (result.status === "ambiguous") {
+        return errorJson(
+          "Há mais de um convidado com esse nome. Digite seu nome completo, com o nome do meio, ou fale com os noivos.",
+          409,
+          "ambiguous",
+        );
       }
-      if (guestId && me && me.guestId !== guestId) return lockedError(me.name);
+      if (result.status === "found") {
+        inviteId = result.id;
+        guestId = result.guestId;
+      }
     }
+    // Aparelho já ligado a um convite não abre convites de outras famílias.
+    if (me && inviteId && me.inviteId !== inviteId) return lockedError(me.label);
 
-    if (!guestId) {
+    if (!inviteId) {
       await registerHit(failKey, WINDOW);
       await wait(350 + Math.random() * 300); // desacelera tentativas automáticas
       return errorJson(
@@ -110,22 +105,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const who = await getIdentity(guestId);
-    if (!who) return errorJson("Convite não encontrado.", 404, "not_found");
+    const access = await getInviteAccess(inviteId);
+    if (!access) return errorJson("Convite não encontrado.", 404, "not_found");
+    const name = guestId ? await guestName(guestId) : null;
 
-    // 2. Código pessoal
+    // 2. Código do convite
     if (!body.pin) {
-      return json({ step: who.hasPin ? "enter_pin" : "create_pin", firstName: firstName(who.name) });
+      return json({
+        step: access.hasPin ? "enter_pin" : "create_pin",
+        firstName: name ? firstName(name) : null,
+        label: access.label,
+      });
     }
-    const pinKey = `pin:${who.guestId}`;
+    const pinKey = `pin-invite:${access.inviteId}`;
     if ((await currentHits(pinKey, WINDOW)) >= MAX_PIN_FAILURES) {
       return errorJson(
-        "Código errado muitas vezes. Aguarde 15 minutos ou peça aos noivos para zerar o seu código.",
+        "Código errado muitas vezes. Aguarde 15 minutos ou peça aos noivos para zerar o código do convite.",
         429,
         "pin_locked",
       );
     }
-    const check = await createOrCheckPin(who.guestId, body.pin);
+    const check = await createOrCheckPin(access.inviteId, body.pin);
     if (check === "invalid") {
       return errorJson("O código precisa ter de 4 a 8 números.", 400, "pin_invalid");
     }
@@ -133,29 +133,29 @@ export async function POST(req: NextRequest) {
       await registerHit(pinKey, WINDOW);
       await wait(350 + Math.random() * 300);
       return errorJson(
-        "Código incorreto. Se você esqueceu, peça aos noivos para zerar o seu código.",
+        "Código incorreto. Pergunte a quem criou o código na sua família, ou peça aos noivos para zerá-lo.",
         401,
         "pin_wrong",
       );
     }
     await resetHits(pinKey);
 
-    // 3. Acesso liberado só ao próprio convite
-    const invite = await getPublicInvite(who.inviteId, who.guestId);
+    // 3. Acesso liberado só a este convite
+    const invite = await getPublicInvite(access.inviteId, guestId);
     if (!invite) return errorJson("Convite não encontrado.", 404, "not_found");
     void pruneRateLimits();
     const res = json({ step: "ok", created: check === "created", invite });
-    res.cookies.set(RSVP_COOKIE, await signRsvpSession(who.inviteId, who.guestId), cookieOptions(RSVP_SESSION_MINUTES * 60));
-    res.cookies.set(ME_COOKIE, await signMe(who.guestId), cookieOptions(ME_DAYS * 86400));
+    res.cookies.set(RSVP_COOKIE, await signRsvpSession(access.inviteId, guestId), cookieOptions(RSVP_SESSION_MINUTES * 60));
+    res.cookies.set(ME_COOKIE, await signMe(access.inviteId), cookieOptions(ME_DAYS * 86400));
     return res;
   } catch (err) {
     return handleError(err);
   }
 }
 
-function lockedError(name: string) {
+function lockedError(label: string) {
   return errorJson(
-    `Este aparelho está ligado a ${firstName(name)}. Para responder por outra pessoa, entre como ${firstName(name)} e toque em "Sair".`,
+    `Este aparelho está ligado ao convite "${label}". Para abrir outro convite, entre nele com o código e toque em "Sair".`,
     403,
     "locked",
   );

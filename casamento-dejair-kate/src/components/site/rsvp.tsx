@@ -24,18 +24,16 @@ import { CalendarButton } from "./calendar-button";
 
 type Ident =
   | { name: string; website: string }
-  | { token: string; guestId?: string }
+  | { token: string }
   | { resume: true };
-
-type Person = { id: string; name: string | null };
 
 type Stage =
   | { kind: "search" }
-  | { kind: "pick"; label: string; people: Person[]; token: string }
   | {
       kind: "pin";
       mode: "create" | "enter";
-      firstName: string;
+      firstName: string | null;
+      label: string;
       ident: Ident;
       resumed: boolean;
     }
@@ -43,8 +41,7 @@ type Stage =
   | { kind: "done"; invite: PublicInvite; result: RsvpResult };
 
 type LookupResponse =
-  | { step: "pick"; label: string; people: Person[] }
-  | { step: "create_pin" | "enter_pin"; firstName: string }
+  | { step: "create_pin" | "enter_pin"; firstName: string | null; label: string }
   | { step: "ok"; created: boolean; invite: PublicInvite };
 
 type Answer = { attending: boolean | null; name: string };
@@ -112,20 +109,14 @@ export function Rsvp() {
         return;
       }
       const d = res.data;
-      if (d.step === "pick") {
-        setStage({
-          kind: "pick",
-          label: d.label,
-          people: d.people,
-          token: "token" in ident ? ident.token : "",
-        });
-      } else if (d.step === "ok") {
+      if (d.step === "ok") {
         setStage({ kind: "form", invite: d.invite, created: d.created });
       } else {
         setStage({
           kind: "pin",
           mode: d.step === "create_pin" ? "create" : "enter",
           firstName: d.firstName,
+          label: d.label,
           ident,
           resumed: "resume" in ident,
         });
@@ -219,8 +210,8 @@ export function Rsvp() {
             Confirme sua <em className="text-manga">presença</em>
           </h2>
           <p className="reveal mx-auto mt-5 max-w-xl text-[1.05rem] text-paper/80 lg:mx-0">
-            Procure seu nome e confirme a sua presença. Cada convidado responde
-            por si. Responda até{" "}
+            Procure seu nome: uma pessoa de cada convite confirma a presença de
+            todos. Responda até{" "}
             <strong className="font-semibold text-paper">
               {wedding.rsvpDeadline.long}
             </strong>
@@ -243,22 +234,12 @@ export function Rsvp() {
               {stage.kind === "search" && (
                 <SearchForm busy={busy} error={error} onSubmit={lookup} />
               )}
-              {stage.kind === "pick" && (
-                <WhoAreYou
-                  label={stage.label}
-                  people={stage.people}
-                  busy={busy}
-                  error={error}
-                  onPick={(guestId) =>
-                    void lookup({ token: stage.token, guestId })
-                  }
-                />
-              )}
               {stage.kind === "pin" && (
                 <PinForm
-                  key={`${stage.mode}-${stage.firstName}`}
+                  key={`${stage.mode}-${stage.label}`}
                   mode={stage.mode}
                   firstName={stage.firstName}
+                  label={stage.label}
                   resumed={stage.resumed}
                   busy={busy}
                   error={error}
@@ -348,8 +329,8 @@ function SearchForm({
             Encontre seu convite
           </h3>
           <p className="mt-1 text-ink-soft">
-            Digite seu nome e sobrenome, como estão no convite. Vamos mostrar
-            todas as pessoas convidadas junto com você.
+            Digite seu nome e sobrenome, como estão no convite. Você vai poder
+            confirmar todas as pessoas do seu convite.
           </p>
         </div>
       </div>
@@ -422,6 +403,7 @@ function SearchForm({
 function PinForm({
   mode,
   firstName: name,
+  label,
   resumed,
   busy,
   error,
@@ -429,7 +411,8 @@ function PinForm({
   onBack,
 }: {
   mode: "create" | "enter";
-  firstName: string;
+  firstName: string | null;
+  label: string;
   resumed: boolean;
   busy: boolean;
   error: string | null;
@@ -456,15 +439,16 @@ function PinForm({
       <div className="flex items-start gap-4">
         <Sunburst className="mt-1 size-8 shrink-0" />
         <div>
-          <h3 className="font-display text-[1.7rem] leading-tight">
+          <p className="kicker text-papaia-deep">{label}</p>
+          <h3 className="mt-1 font-display text-[1.7rem] leading-tight">
             {mode === "create"
-              ? `${name}, crie seu código pessoal`
-              : `Olá, ${name}! Digite seu código`}
+              ? `${name ? `${name}, crie` : "Crie"} o código do convite`
+              : `${name ? `Olá, ${name}! ` : ""}Digite o código do convite`}
           </h3>
           <p className="mt-1 text-ink-soft">
             {mode === "create"
-              ? "Com ele, só você consegue ver o seu convite e mudar a sua resposta. Use de 4 a 8 números e guarde bem."
-              : "É o código que você criou na primeira vez que confirmou."}
+              ? "Com ele, você confirma a presença de todos do convite e pode mudar a resposta depois. Use de 4 a 8 números, guarde bem e, se quiser, passe para sua família."
+              : "É o código criado na primeira vez por alguém do seu convite."}
           </p>
         </div>
       </div>
@@ -472,7 +456,7 @@ function PinForm({
       <div className="mt-8 grid max-w-md gap-5">
         <label className="block">
           <span className="mb-2 block text-[0.92rem] font-semibold">
-            {mode === "create" ? "Novo código" : "Seu código"}
+            {mode === "create" ? "Novo código" : "Código do convite"}
           </span>
           <input
             className={field}
@@ -538,63 +522,12 @@ function PinForm({
       </div>
       {resumed && help && (
         <p className="mt-5 text-[0.95rem] text-ink-soft">
-          Este aparelho está ligado a {name}. Para responder por outra pessoa,
-          {" "}{name} precisa entrar com o código e tocar em &ldquo;Sair&rdquo;.
-          Ou use outro celular. Esqueceu o código? Fale com os noivos.
+          Este aparelho está ligado ao convite &ldquo;{label}&rdquo;. Para abrir
+          outro convite, entre com o código deste e toque em &ldquo;Sair&rdquo;, ou
+          use outro celular. Esqueceram o código? Fale com os noivos.
         </p>
       )}
     </form>
-  );
-}
-
-function WhoAreYou({
-  label,
-  people,
-  busy,
-  error,
-  onPick,
-}: {
-  label: string;
-  people: Person[];
-  busy: boolean;
-  error: string | null;
-  onPick: (guestId: string) => void;
-}) {
-  return (
-    <div>
-      <p className="kicker text-papaia-deep">{label}</p>
-      <h3 className="display-soft mt-2 text-[2.1rem] leading-tight">
-        Quem está respondendo?
-      </h3>
-      <p className="mt-2 text-ink-soft">
-        Cada pessoa confirma a própria presença. Toque no seu nome (depois
-        você vai criar um código só seu):
-      </p>
-      <ul className="mt-6 grid gap-2">
-        {people.map((g) => (
-          <li key={g.id}>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onPick(g.id)}
-              className="flex min-h-14 w-full items-center justify-between border-[1.5px] border-ink/20 bg-[#fffaf0] px-4 text-left font-display text-[1.2rem] transition-colors hover:border-hibisco"
-              style={{ borderRadius: "3px 5px 3px 6px" }}
-            >
-              {g.name}
-              <span aria-hidden className="text-hibisco">→</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {error && (
-        <p
-          role="alert"
-          className="mt-6 border-l-[3px] border-hibisco bg-blush/60 px-4 py-3 text-[0.98rem]"
-        >
-          {error}
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -615,10 +548,10 @@ function AnswerForm({
   onLogout: () => void;
   onDone: (invite: PublicInvite, result: RsvpResult) => void;
 }) {
-  const you = invite.guests.find((g) => g.id === invite.youId)!;
+  const you = invite.guests.find((g) => g.id === invite.youId) ?? null;
   const editable = invite.guests.filter((g) => g.editable);
   const others = invite.guests.filter(
-    (g) => !g.editable && g.id !== you.id && !g.isCompanion,
+    (g) => !g.editable && !g.isCompanion,
   );
   const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
     Object.fromEntries(
@@ -635,7 +568,7 @@ function AnswerForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
-  const answered = you.status !== "pending";
+  const answered = invite.lastResponseAt !== null;
   const companionLabel = (i: number) =>
     editable.filter((g) => g.isCompanion).length > 1
       ? `Acompanhante ${i + 1}`
@@ -647,8 +580,11 @@ function AnswerForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (answers[you.id].attending === null) {
-      setError("Conte pra gente se você vai.");
+    const missing = editable.find(
+      (g) => !g.isCompanion && answers[g.id].attending === null,
+    );
+    if (missing) {
+      setError(`Falta responder por ${missing.name}.`);
       return;
     }
     const noName = editable.find(
@@ -688,25 +624,25 @@ function AnswerForm({
     <form onSubmit={submit}>
       <p className="kicker text-papaia-deep">{invite.label}</p>
       <h3 className="display-soft mt-2 text-[2.1rem] leading-tight">
-        Olá, {firstName(you.name)}!
+        {you ? `Olá, ${firstName(you.name)}!` : `Olá, ${invite.label}!`}
       </h3>
       <p className="mt-2 text-ink-soft">
         {invite.guests.length === 1
           ? "Seu convite é individual. Conte pra gente se você vai:"
-          : "Cada pessoa do convite confirma a própria presença. Conte pra gente se você vai:"}
+          : `Este convite é para ${invite.guests.length} pessoas. Marque quem vai e quem não poderá ir:`}
       </p>
 
       {created && (
         <p className="mt-4 flex items-center gap-2 bg-folha/10 px-3 py-2 text-[0.92rem] text-ink-soft">
           <Sunburst className="size-3.5 shrink-0" />
-          Código criado! Guarde bem: você vai precisar dele para mudar a sua resposta.
+          Código criado! Guarde bem: ele é necessário para mudar a resposta do convite.
         </p>
       )}
 
       {answered && (
         <p className="mt-4 flex items-center gap-2 bg-manga-soft/70 px-3 py-2 text-[0.92rem] text-ink-soft">
           <Sunburst className="size-3.5 shrink-0" />
-          Sua resposta já está registrada.{" "}
+          A resposta deste convite já está registrada.{" "}
           {invite.locked
             ? "O prazo para alterações terminou."
             : `Você pode alterar até ${wedding.rsvpDeadline.label}.`}
@@ -714,11 +650,11 @@ function AnswerForm({
       )}
 
       <fieldset disabled={invite.locked || busy} className="mt-7">
-        <legend className="sr-only">Sua presença</legend>
+        <legend className="sr-only">Presença de cada pessoa</legend>
         <ul className="divide-y divide-dashed divide-ink/20 border-y border-dashed border-ink/20">
           {editable.map((g) => {
             const a = answers[g.id];
-            const isYou = g.id === you.id;
+            const isYou = g.id === you?.id;
             const label = g.isCompanion ? companionLabel(companionIndex++) : g.name!;
             return (
               <li key={g.id} className="py-5">
@@ -890,7 +826,7 @@ function AnswerForm({
             {busy
               ? "Enviando…"
               : answered
-                ? "Atualizar minha resposta"
+                ? "Atualizar resposta"
                 : "Enviar confirmação"}
           </button>
         )}

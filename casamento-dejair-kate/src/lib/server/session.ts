@@ -6,7 +6,7 @@ export const ADMIN_COOKIE = "dk_admin";
 export const RSVP_COOKIE = "dk_rsvp";
 export const ADMIN_SESSION_HOURS = 12;
 export const RSVP_SESSION_MINUTES = 30;
-/** Liga o aparelho à pessoa que criou o código (desestimula buscar outros nomes). */
+/** Liga o aparelho ao convite (desestimula buscar nomes de outras famílias). */
 export const ME_COOKIE = "dk_eu";
 export const ME_DAYS = 180;
 
@@ -68,10 +68,10 @@ export function cookieOptions(maxAgeSeconds: number) {
   };
 }
 
-export async function signMe(guestId: string) {
+export async function signMe(inviteId: string) {
   return new SignJWT({ kind: "me" })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(guestId)
+    .setSubject(inviteId)
     .setIssuedAt()
     .setExpirationTime(`${ME_DAYS}d`)
     .sign(key());

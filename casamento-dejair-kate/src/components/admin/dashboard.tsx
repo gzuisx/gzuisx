@@ -244,6 +244,24 @@ export function Dashboard() {
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <h2 className="font-display text-[1.35rem] leading-tight">{i.label}</h2>
                       {i.category && <span className="kicker text-[0.65rem] text-papaia-deep">{i.category}</span>}
+                      {i.hasPin && (
+                        <button
+                          type="button"
+                          title="A família já criou o código do convite. Clique para zerar (eles criam outro na próxima vez)."
+                          className="inline-flex items-center gap-1 text-[0.8rem] text-ink-mute hover:text-hibisco-deep"
+                          onClick={async () => {
+                            if (!window.confirm(`Zerar o código do convite "${i.label}"? Na próxima vez, quem entrar cria um novo.`)) return;
+                            try {
+                              await api(`/api/admin/invites/${i.id}/reset-pin`, { method: "POST" });
+                              await load();
+                            } catch (err) {
+                              window.alert(err instanceof Error ? err.message : "Não foi possível zerar o código.");
+                            }
+                          }}
+                        >
+                          🔒 <span className="underline decoration-dotted">zerar código</span>
+                        </button>
+                      )}
                     </div>
                     <ul className="mt-3 flex flex-wrap gap-2">
                       {i.guests.map((g) => (
@@ -251,25 +269,6 @@ export function Dashboard() {
                           <span>{g.name ?? "Acompanhante (a definir)"}</span>
                           {g.isCompanion && g.name && <span className="opacity-70">· acomp.</span>}
                           <span className="sr-only">: {statusText[g.status]}</span>
-                          {g.hasPin && (
-                            <button
-                              type="button"
-                              title="Esta pessoa já criou o código pessoal. Clique para zerar (ela cria outro na próxima vez)."
-                              aria-label={`Zerar o código de ${g.name}`}
-                              className="opacity-70 hover:opacity-100"
-                              onClick={async () => {
-                                if (!window.confirm(`Zerar o código pessoal de ${g.name}? Na próxima vez, a pessoa cria um novo.`)) return;
-                                try {
-                                  await api(`/api/admin/guests/${g.id}/reset-pin`, { method: "POST" });
-                                  await load();
-                                } catch (err) {
-                                  window.alert(err instanceof Error ? err.message : "Não foi possível zerar o código.");
-                                }
-                              }}
-                            >
-                              🔒
-                            </button>
-                          )}
                         </li>
                       ))}
                     </ul>

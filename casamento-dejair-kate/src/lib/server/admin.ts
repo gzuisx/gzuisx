@@ -15,6 +15,7 @@ type InviteRow = {
   phone: string | null;
   notes: string | null;
   guest_message: string | null;
+  pin_hash?: string | null;
   first_response_at: Date | null;
   last_response_at: Date | null;
   created_at: Date;
@@ -26,7 +27,6 @@ type GuestRow = {
   is_companion: boolean;
   status: GuestStatus;
   responded_at: Date | null;
-  has_pin?: boolean;
 };
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -34,7 +34,7 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 export async function listInvites(client?: Queryable): Promise<AdminInvite[]> {
   const invites = await query<InviteRow>(`select * from invites order by label`, [], client);
   const guests = await query<GuestRow>(
-    `select id, invite_id, name, is_companion, status, responded_at, pin_hash is not null as has_pin from guests order by position, created_at`,
+    `select id, invite_id, name, is_companion, status, responded_at from guests order by position, created_at`,
     [],
     client,
   );
@@ -49,6 +49,7 @@ export async function listInvites(client?: Queryable): Promise<AdminInvite[]> {
     phone: i.phone,
     notes: i.notes,
     guestMessage: i.guest_message,
+    hasPin: !!i.pin_hash,
     firstResponseAt: iso(i.first_response_at),
     lastResponseAt: iso(i.last_response_at),
     createdAt: i.created_at.toISOString(),
@@ -58,7 +59,6 @@ export async function listInvites(client?: Queryable): Promise<AdminInvite[]> {
       isCompanion: g.is_companion,
       status: g.status,
       respondedAt: iso(g.responded_at),
-      hasPin: !!g.has_pin,
     })),
   }));
 }
@@ -340,11 +340,11 @@ export function exportCsv(invites: AdminInvite[], siteUrl: string): string {
   return "﻿" + Papa.unparse(safe, { delimiter: ";" });
 }
 
-/** Zera o código pessoal de um convidado (ex.: esqueceu, ou alguém "pegou" o nome dele). */
-export async function resetGuestPin(guestId: string): Promise<boolean> {
+/** Zera o código do convite (ex.: esqueceram, ou alguém de fora criou o código). */
+export async function resetInvitePin(inviteId: string): Promise<boolean> {
   const rows = await query(
-    `update guests set pin_hash = null, pin_set_at = null, updated_at = now() where id = $1 returning id`,
-    [guestId],
+    `update invites set pin_hash = null, pin_set_at = null, updated_at = now() where id = $1 returning id`,
+    [inviteId],
   );
   return rows.length === 1;
 }

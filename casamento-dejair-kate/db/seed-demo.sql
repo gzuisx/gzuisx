@@ -26,6 +26,6 @@ where i.code = 'ANASZ789'
 update guests set status = 'pending', responded_at = null, pin_hash = null, pin_set_at = null,
        name = case when is_companion then null else name end
 where invite_id in (select id from invites where code in ('SILVA234', 'ANASZ789'));
-update invites set guest_message = null, first_response_at = null, last_response_at = null
+update invites set guest_message = null, first_response_at = null, last_response_at = null, pin_hash = null, pin_set_at = null
 where code in ('SILVA234', 'ANASZ789');
 delete from invites where label = 'Família Teste E2E';

@@ -34,14 +34,12 @@ async function loadGuests(inviteId: string, client?: Queryable): Promise<GuestRo
   );
 }
 
-function canEdit(g: GuestRow, youId: string | null, locked: boolean) {
-  if (locked || !youId) return false;
-  // Cada pessoa responde por si. Vagas de acompanhante (sem nome cadastrado)
-  // podem ser respondidas por qualquer pessoa do convite.
-  return g.id === youId || g.is_companion;
+// Quem entrou com o código do convite responde por todas as pessoas dele.
+function canEdit(_g: GuestRow, session: boolean, locked: boolean) {
+  return session && !locked;
 }
 
-function toPublic(invite: InviteRow, guests: GuestRow[], youId: string | null): PublicInvite {
+function toPublic(invite: InviteRow, guests: GuestRow[], youId: string | null, session = false): PublicInvite {
   const locked = deadlinePassed();
   return {
     label: invite.label,
@@ -50,7 +48,7 @@ function toPublic(invite: InviteRow, guests: GuestRow[], youId: string | null): 
       name: g.name,
       isCompanion: g.is_companion,
       status: g.status,
-      editable: canEdit(g, youId, locked),
+      editable: canEdit(g, session, locked),
     })),
     youId,
     lastResponseAt: invite.last_response_at?.toISOString() ?? null,
@@ -73,7 +71,7 @@ export async function findInviteByName(name: string): Promise<NameLookup> {
   if (matches.length === 0) return { status: "not_found" };
   if (matches.length > 1) return { status: "ambiguous" };
   const { id: guestId, invite_id } = matches[0];
-  const invite = await getPublicInvite(invite_id, guestId);
+  const invite = await getPublicInvite(invite_id, guestId, false);
   return invite ? { status: "found", id: invite_id, guestId, invite } : { status: "not_found" };
 }
 
@@ -98,46 +96,49 @@ export async function findInviteByToken(token: string, guestId?: string) {
   return { id: invite.id, guestId: youId, invite: toPublic(invite, guests, youId) };
 }
 
-export async function getPublicInvite(inviteId: string, youId: string | null) {
+export async function getPublicInvite(inviteId: string, youId: string | null, session = true) {
   const [invite] = await query<InviteRow>(
     `select id, label, guest_message, first_response_at, last_response_at from invites where id = $1`,
     [inviteId],
   );
   if (!invite) return null;
-  return toPublic(invite, await loadGuests(inviteId), youId);
+  return toPublic(invite, await loadGuests(inviteId), youId, session);
 }
 
 /* ----------------------------- Código pessoal ----------------------------- */
 
 export const PIN_RULE = /^[0-9]{4,8}$/;
 
-export type GuestIdentity = { guestId: string; inviteId: string; name: string; hasPin: boolean };
+export type InviteAccess = { inviteId: string; label: string; hasPin: boolean };
 
-export async function getIdentity(guestId: string): Promise<GuestIdentity | null> {
-  const [g] = await query<{ id: string; invite_id: string; name: string | null; is_companion: boolean; pin_hash: string | null }>(
-    `select id, invite_id, name, is_companion, pin_hash from guests where id = $1`,
-    [guestId],
+export async function getInviteAccess(inviteId: string): Promise<InviteAccess | null> {
+  const [i] = await query<{ id: string; label: string; pin_hash: string | null }>(
+    `select id, label, pin_hash from invites where id = $1`,
+    [inviteId],
   );
-  if (!g || g.is_companion || !g.name) return null;
-  return { guestId: g.id, inviteId: g.invite_id, name: g.name, hasPin: !!g.pin_hash };
+  return i ? { inviteId: i.id, label: i.label, hasPin: !!i.pin_hash } : null;
+}
+
+export async function guestName(guestId: string): Promise<string | null> {
+  const [g] = await query<{ name: string | null }>(`select name from guests where id = $1`, [guestId]);
+  return g?.name ?? null;
 }
 
 /**
- * Cria o código (se a pessoa ainda não tem) ou confere o código existente.
- * "created" | "ok" | "wrong" | "invalid"
+ * Cria o código do convite (se ainda não existe) ou confere o código existente.
  */
-export async function createOrCheckPin(guestId: string, pin: string): Promise<"created" | "ok" | "wrong" | "invalid"> {
+export async function createOrCheckPin(inviteId: string, pin: string): Promise<"created" | "ok" | "wrong" | "invalid"> {
   if (!PIN_RULE.test(pin)) return "invalid";
-  const [row] = await query<{ pin_hash: string | null }>(`select pin_hash from guests where id = $1`, [guestId]);
+  const [row] = await query<{ pin_hash: string | null }>(`select pin_hash from invites where id = $1`, [inviteId]);
   if (!row) return "wrong";
   if (!row.pin_hash) {
     const hash = await hashPassword(pin);
     const set = await query(
-      `update guests set pin_hash = $2, pin_set_at = now(), updated_at = now() where id = $1 and pin_hash is null returning id`,
-      [guestId, hash],
+      `update invites set pin_hash = $2, pin_set_at = now(), updated_at = now() where id = $1 and pin_hash is null returning id`,
+      [inviteId, hash],
     );
     if (set.length === 1) return "created";
-    const [again] = await query<{ pin_hash: string }>(`select pin_hash from guests where id = $1`, [guestId]);
+    const [again] = await query<{ pin_hash: string }>(`select pin_hash from invites where id = $1`, [inviteId]);
     return (await verifyPassword(pin, again.pin_hash)) ? "ok" : "wrong";
   }
   return (await verifyPassword(pin, row.pin_hash)) ? "ok" : "wrong";
@@ -168,17 +169,15 @@ export class RsvpError extends Error {
 }
 
 /**
- * Registra a resposta de UMA pessoa (e, se houver, das vagas de acompanhante).
- * Regras aplicadas no servidor:
- *  - quem responde é a pessoa identificada na sessão (youId);
- *  - ela só pode alterar a própria presença e as vagas de acompanhante;
- *    nunca a de outra pessoa do convite;
+ * Registra a resposta do convite. Quem entrou com o código do convite responde
+ * pela família toda. Regras aplicadas no servidor:
+ *  - só pessoas que pertencem ao convite podem ser respondidas;
  *  - acompanhantes só podem ter o nome preenchido, nunca criados;
  *  - após o prazo, alterações são bloqueadas.
  */
 export async function submitRsvp(
   inviteId: string,
-  youId: string,
+  youId: string | null,
   answers: RsvpAnswer[],
   message: string | undefined,
 ): Promise<RsvpResult> {
@@ -200,21 +199,18 @@ export async function submitRsvp(
 
     const guests = await loadGuests(inviteId, tx);
     const byId = new Map(guests.map((g) => [g.id, g]));
-    const you = byId.get(youId);
-    if (!you || you.is_companion) throw new RsvpError("Convite não encontrado.", 404, "not_found");
+    const you = youId ? byId.get(youId) : undefined;
+    if (youId && (!you || you.is_companion)) throw new RsvpError("Convite não encontrado.", 404, "not_found");
 
     const seen = new Set<string>();
     for (const a of answers) {
       const g = byId.get(a.guestId);
       if (!g) throw new RsvpError("Este convite não inclui essa pessoa.", 400, "foreign_guest");
-      if (!canEdit(g, youId, false)) {
-        throw new RsvpError("Você só pode confirmar a sua própria presença.", 403, "not_yours");
-      }
       if (seen.has(a.guestId)) throw new RsvpError("Resposta duplicada.", 400, "duplicate");
       seen.add(a.guestId);
     }
-    if (!seen.has(youId)) {
-      throw new RsvpError("Responda se você vai ou não.", 400, "incomplete");
+    if (seen.size === 0) {
+      throw new RsvpError("Responda por pelo menos uma pessoa.", 400, "incomplete");
     }
 
     const attending: string[] = [];
@@ -249,15 +245,15 @@ export async function submitRsvp(
               first_response_at = coalesce(first_response_at, now()),
               last_response_at = now(), updated_at = now()
        where id = $1`,
-      [inviteId, note ? `${you.name}: ${note}`.slice(0, 600) : null],
+      [inviteId, note ? (you?.name ? `${you.name}: ${note}` : note).slice(0, 600) : null],
       tx,
     );
     await query(
       `insert into rsvp_events (invite_id, source, summary) values ($1, 'guest', $2)`,
-      [inviteId, JSON.stringify({ by: you.name, attending, declined, message: note || undefined })],
+      [inviteId, JSON.stringify({ by: you?.name ?? "link do convite", attending, declined, message: note || undefined })],
       tx,
     );
 
-    return { label: invite.label, attending, declined, firstTime: you.status === "pending" };
+    return { label: invite.label, attending, declined, firstTime: !invite.first_response_at };
   });
 }

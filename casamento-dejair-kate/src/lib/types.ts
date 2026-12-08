@@ -38,8 +38,6 @@ export type AdminGuest = {
   isCompanion: boolean;
   status: GuestStatus;
   respondedAt: string | null;
-  /** A pessoa já criou o código pessoal. */
-  hasPin: boolean;
 };
 
 export type AdminInvite = {
@@ -51,6 +49,8 @@ export type AdminInvite = {
   phone: string | null;
   notes: string | null;
   guestMessage: string | null;
+  /** Alguém da família já criou o código do convite. */
+  hasPin: boolean;
   firstResponseAt: string | null;
   lastResponseAt: string | null;
   createdAt: string;

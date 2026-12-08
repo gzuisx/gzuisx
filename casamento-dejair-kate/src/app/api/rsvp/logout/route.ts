@@ -6,7 +6,7 @@ import { ME_COOKIE, RSVP_COOKIE, cookieOptions, verifyRsvpSession } from "@/lib/
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return errorJson("Origem não permitida.", 403, "origin");
   const session = await verifyRsvpSession(req.cookies.get(RSVP_COOKIE)?.value);
-  if (!session?.guestId) {
+  if (!session) {
     return errorJson("Digite seu código antes de sair.", 401, "session");
   }
   const res = json({ ok: true });

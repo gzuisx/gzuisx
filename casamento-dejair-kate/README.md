@@ -32,10 +32,9 @@ Convidado ──► nome e sobrenome (ou link individual) ──► servidor val
 ```
 
 - O convidado digita **nome e sobrenome** (sem acento e sem diferenciar maiúsculas; o primeiro nome e o último sobrenome precisam bater; quem foi cadastrado com um nome só, como "Raíssa", entra só com ele). Se dois convidados tiverem o mesmo nome, o site pede o nome do meio.
-- **Código pessoal (estilo amigo secreto):** na primeira vez, a pessoa cria um código de 4 a 8 números. Só depois disso ela vê o convite. Nas próximas vezes, precisa do código. Os códigos ficam guardados só como hash; 6 erros seguidos bloqueiam por 15 minutos.
-- **Cada um responde por si:** a pessoa vê todos os nomes do convite e a situação de cada um, mas só consegue alterar a própria presença (e vagas de acompanhante liberadas pelos noivos). O servidor recusa qualquer tentativa de alterar outra pessoa.
-- **Aparelho ligado à pessoa:** depois do código, o celular fica ligado àquela pessoa por 180 dias e não consegue buscar outros nomes. Para outra pessoa usar o mesmo celular, a primeira entra com o código e toca em **Sair**.
-- **Esqueceu o código, ou alguém pegou o nome de outra pessoa?** No painel, o cadeado 🔒 ao lado do nome zera o código; a pessoa cria outro na próxima vez.
+- **Uma pessoa responde pela família:** quem chega primeiro (pelo próprio nome ou pelo link do convite) cria o **código do convite** (4 a 8 números) e confirma todos os nomes do convite. Depois, qualquer pessoa da família entra com o próprio nome e o mesmo código para mudar a resposta. Os códigos ficam guardados só como hash; 6 erros seguidos bloqueiam o convite por 15 minutos.
+- **Aparelho ligado ao convite:** depois do código, o celular fica ligado àquele convite por 180 dias e não abre convites de outras famílias. Para usar o mesmo celular com outro convite, entre com o código e toque em **Sair**.
+- **Esqueceram o código, ou alguém de fora criou o código antes?** No painel, **🔒 zerar código** ao lado do nome do convite; a família cria outro na próxima vez.
 - Cada convite também tem um **link individual** opcional com token longo (`https://site/#convite=...`). O token fica depois do `#`, então nunca chega aos logs do servidor, e some da barra de endereço assim que o site abre.
 - O convidado **só vê as pessoas do próprio convite** e não consegue criar pessoas: vagas de acompanhante são liberadas pelos noivos no painel; o convidado só preenche o nome.
 - Toda validação acontece **no servidor** (rotas `/api/rsvp/*`). O navegador nunca recebe a lista de convidados, e a sessão de confirmação é um cookie `HttpOnly` assinado que expira em 30 min.
