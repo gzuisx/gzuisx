@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCode, nameMatches, normalizeCode, normalizeName } from "@/lib/text";
+import { formatCode, fullNameMatches, normalizeCode, normalizeName } from "@/lib/text";
 
 describe("normalizeName", () => {
   it("remove acentos, caixa e espaços extras", () => {
@@ -8,18 +8,21 @@ describe("normalizeName", () => {
   });
 });
 
-describe("nameMatches", () => {
+describe("fullNameMatches (busca só pelo nome)", () => {
   const reg = "João da Silva";
-  it("aceita primeiro nome e variações sem acento", () => {
-    expect(nameMatches("joao", reg)).toBe(true);
-    expect(nameMatches("Joao Silva", reg)).toBe(true);
-    expect(nameMatches("JOÃO DA SILVA", reg)).toBe(true);
+  it("exige nome e sobrenome", () => {
+    expect(fullNameMatches("Joao Silva", reg)).toBe(true);
+    expect(fullNameMatches("JOÃO DA SILVA", reg)).toBe(true);
+    expect(fullNameMatches("joao", reg)).toBe(false);
+    expect(fullNameMatches("Silva", reg)).toBe(false);
   });
-  it("recusa nomes diferentes", () => {
-    expect(nameMatches("Maria", reg)).toBe(false);
-    expect(nameMatches("João Pereira", reg)).toBe(false);
-    expect(nameMatches("", reg)).toBe(false);
-    expect(nameMatches("da", reg)).toBe(false);
+  it("recusa sobrenome ou nome do meio diferentes", () => {
+    expect(fullNameMatches("João Pereira", reg)).toBe(false);
+    expect(fullNameMatches("João Carlos Silva", reg)).toBe(false);
+    expect(fullNameMatches("João Carlos Silva", "João Carlos da Silva")).toBe(true);
+  });
+  it("aceita nome único quando o cadastro tem uma palavra só", () => {
+    expect(fullNameMatches("Cida", "Cida")).toBe(true);
   });
 });
 

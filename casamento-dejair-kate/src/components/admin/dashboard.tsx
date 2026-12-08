@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { wedding } from "@/config/wedding";
-import { formatCode, normalizeName } from "@/lib/text";
+import { normalizeName } from "@/lib/text";
 import type { AdminInvite, GuestStatus } from "@/lib/types";
 import { Hibiscus } from "@/components/botanicals/botanicals";
 import { api, copyText, inviteLink, statusStyle, statusText, whatsappLink, type InvitesResponse } from "./api";
@@ -24,7 +24,7 @@ function inviteMessage(i: AdminInvite, siteUrl: string) {
     `Confirme sua presença até ${wedding.rsvpDeadline.label} pelo seu link pessoal:`,
     inviteLink(siteUrl, i.linkToken),
     ``,
-    `Se preferir, entre no site e use o código ${formatCode(i.code)}.`,
+    `Ou entre no site e digite seu nome em "Confirmar presença".`,
   ].join("\n");
 }
 
@@ -94,7 +94,7 @@ export function Dashboard() {
       if (filter === "unanswered" && i.lastResponseAt) return false;
       if (filter !== "all" && filter !== "unanswered" && !i.guests.some((g) => g.status === filter)) return false;
       if (!q) return true;
-      const hay = normalizeName([i.label, i.category ?? "", i.code, ...i.guests.map((g) => g.name ?? "")].join(" "));
+      const hay = normalizeName([i.label, i.category ?? "", ...i.guests.map((g) => g.name ?? "")].join(" "));
       return hay.includes(q);
     });
   }, [data, query, filter, category]);
@@ -185,7 +185,7 @@ export function Dashboard() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por nome, convite ou código"
+              placeholder="Buscar por nome ou convite"
               className="field pl-10"
             />
             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-mute" width="16" height="16" viewBox="0 0 20 20" aria-hidden>
@@ -244,7 +244,6 @@ export function Dashboard() {
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <h2 className="font-display text-[1.35rem] leading-tight">{i.label}</h2>
                       {i.category && <span className="kicker text-[0.65rem] text-papaia-deep">{i.category}</span>}
-                      <span className="font-mono text-[0.85rem] tracking-wider text-ink-mute">{formatCode(i.code)}</span>
                     </div>
                     <ul className="mt-3 flex flex-wrap gap-2">
                       {i.guests.map((g) => (

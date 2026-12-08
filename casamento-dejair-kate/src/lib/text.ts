@@ -19,20 +19,22 @@ function tokens(name: string): string[] {
 }
 
 /**
- * O nome digitado "combina" com o nome cadastrado quando o primeiro nome é
- * igual e, se o convidado digitou mais de uma palavra, todas as demais
- * aparecem no nome cadastrado. Assim "joao silva" encontra "João da Silva",
- * mas "joao pereira" não.
+ * Busca só pelo nome (sem código): exige nome e sobrenome. O primeiro nome e o
+ * último sobrenome digitados precisam ser iguais aos cadastrados, e qualquer
+ * nome do meio digitado precisa existir no cadastro. Assim "Joao Silva" e
+ * "João da Silva" encontram "João da Silva", mas "João" sozinho ou
+ * "João Pereira" não.
  */
-export function nameMatches(typed: string, registered: string): boolean {
+export function fullNameMatches(typed: string, registered: string): boolean {
   const t = tokens(typed);
   const r = tokens(registered);
   if (t.length === 0 || r.length === 0) return false;
-  if (t[0] !== r[0]) return false;
-  return t.slice(1).every((part) => r.includes(part));
+  if (t.length < Math.min(2, r.length)) return false;
+  if (t[0] !== r[0] || t[t.length - 1] !== r[r.length - 1]) return false;
+  return t.every((part) => r.includes(part));
 }
 
-/** Código do convite: 8 caracteres, sem letras/números ambíguos (0/O, 1/I). */
+/** Código interno do convite (não é mostrado aos convidados): 8 caracteres, sem letras/números ambíguos (0/O, 1/I). */
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export function normalizeCode(input: string): string {

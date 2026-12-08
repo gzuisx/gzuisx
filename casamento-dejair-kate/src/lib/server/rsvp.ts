@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { wedding } from "@/config/wedding";
-import { nameMatches, normalizeCode } from "../text";
+import { fullNameMatches } from "../text";
 import type { GuestStatus, PublicInvite, RsvpAnswer, RsvpResult } from "../types";
 import { query, transaction, type Queryable } from "./db";
 
@@ -44,19 +44,21 @@ function toPublic(invite: InviteRow, guests: GuestRow[]): PublicInvite {
   };
 }
 
-/** Busca por nome + código. Retorna null sem dizer qual dos dois estava errado. */
-export async function findInviteByNameAndCode(name: string, rawCode: string) {
-  const code = normalizeCode(rawCode);
-  if (code.length !== 8 || name.trim().length < 2) return null;
-  const [invite] = await query<InviteRow>(
-    `select id, label, guest_message, first_response_at, last_response_at from invites where code = $1`,
-    [code],
+export type NameLookup =
+  | { status: "found"; id: string; invite: PublicInvite }
+  | { status: "not_found" | "ambiguous" };
+
+/** Encontra o convite pelo nome completo de um dos convidados nomeados. */
+export async function findInviteByName(name: string): Promise<NameLookup> {
+  if (name.trim().length < 2) return { status: "not_found" };
+  const rows = await query<{ invite_id: string; name: string }>(
+    `select invite_id, name from guests where name is not null and not is_companion`,
   );
-  if (!invite) return null;
-  const guests = await loadGuests(invite.id);
-  const named = guests.filter((g) => g.name);
-  if (!named.some((g) => nameMatches(name, g.name!))) return null;
-  return { id: invite.id, invite: toPublic(invite, guests) };
+  const ids = [...new Set(rows.filter((g) => fullNameMatches(name, g.name)).map((g) => g.invite_id))];
+  if (ids.length === 0) return { status: "not_found" };
+  if (ids.length > 1) return { status: "ambiguous" };
+  const invite = await getPublicInvite(ids[0]);
+  return invite ? { status: "found", id: ids[0], invite } : { status: "not_found" };
 }
 
 export async function findInviteByToken(token: string) {

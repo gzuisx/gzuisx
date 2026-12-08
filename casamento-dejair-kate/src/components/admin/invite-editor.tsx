@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { formatCode } from "@/lib/text";
 import type { AdminInvite, GuestStatus } from "@/lib/types";
 import { api, copyText, inviteLink, toPayload, type GuestDraft, type InviteDraft } from "./api";
 import { Modal } from "./modal";
@@ -63,12 +62,12 @@ export function InviteEditor({
 
   const regenerate = async () => {
     if (!invite) return;
-    if (!window.confirm("Gerar um novo código e link? O link e o código antigos deixarão de funcionar.")) return;
+    if (!window.confirm("Gerar um novo link? O link antigo deixará de funcionar.")) return;
     try {
       const out = await api<{ code: string; linkToken: string }>(`/api/admin/invites/${invite.id}/regenerate`, { method: "POST" });
       setCodes(out);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao gerar código.");
+      setError(err instanceof Error ? err.message : "Erro ao gerar o link.");
     }
   };
 
@@ -162,7 +161,7 @@ export function InviteEditor({
           <div className="border-t border-dashed border-ink/25 pt-5">
             <p className="text-[0.9rem] font-semibold">Acesso do convidado</p>
             <p className="mt-1 text-[0.9rem] text-ink-soft">
-              Código: <span className="font-mono tracking-wider text-ink">{formatCode(codes.code)}</span>
+              O convidado confirma digitando o próprio nome no site, ou por este link pessoal:
             </p>
             <p className="mt-1 break-all text-[0.85rem] text-ink-mute">{inviteLink(siteUrl, codes.linkToken)}</p>
             <div className="mt-2 flex flex-wrap gap-4 text-[0.9rem]">
@@ -177,12 +176,12 @@ export function InviteEditor({
                 {copied ? "Link copiado!" : "Copiar link"}
               </button>
               <button type="button" className="ink-link text-ink-soft" onClick={regenerate}>
-                Gerar novo código e link
+                Gerar novo link
               </button>
             </div>
           </div>
         )}
-        {!invite && <p className="text-[0.85rem] text-ink-mute">O código e o link individual são gerados automaticamente ao salvar.</p>}
+        {!invite && <p className="text-[0.85rem] text-ink-mute">O link pessoal é gerado automaticamente ao salvar.</p>}
 
         {error && (
           <p role="alert" className="border-l-[3px] border-hibisco bg-blush/60 px-3 py-2">

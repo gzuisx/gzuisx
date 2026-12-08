@@ -90,7 +90,7 @@ export function Rsvp() {
 
   const lookup = useCallback(
     async (
-      body: { token: string } | { name: string; code: string; website: string },
+      body: { token: string } | { name: string; website: string },
     ) => {
       setBusy(true);
       setError(null);
@@ -259,7 +259,7 @@ function SearchForm({
 }: {
   busy: boolean;
   error: string | null;
-  onSubmit: (b: { name: string; code: string; website: string }) => void;
+  onSubmit: (b: { name: string; website: string }) => void;
 }) {
   const id = useId();
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -267,7 +267,6 @@ function SearchForm({
     const fd = new FormData(e.currentTarget);
     onSubmit({
       name: String(fd.get("name") ?? ""),
-      code: String(fd.get("code") ?? ""),
       website: String(fd.get("website") ?? ""),
     });
   };
@@ -284,13 +283,13 @@ function SearchForm({
             Encontre seu convite
           </h3>
           <p className="mt-1 text-ink-soft">
-            Digite seu nome e o código que veio no convite. Se você recebeu um
-            link individual, basta abri-lo.
+            Digite seu nome e sobrenome, como estão no convite. Vamos mostrar
+            todas as pessoas convidadas junto com você.
           </p>
         </div>
       </div>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-[1.4fr_1fr]">
+      <div className="mt-8 max-w-md">
         <label className="block">
           <span className="mb-2 block text-[0.92rem] font-semibold">
             Seu nome completo
@@ -302,27 +301,9 @@ function SearchForm({
             maxLength={120}
             autoComplete="name"
             autoCapitalize="words"
-            enterKeyHint="next"
+            enterKeyHint="search"
             className="field"
             placeholder="Ex.: Maria da Silva"
-          />
-        </label>
-        <label className="block">
-          <span className="mb-2 block text-[0.92rem] font-semibold">
-            Código do convite
-          </span>
-          <input
-            name="code"
-            required
-            minLength={8}
-            maxLength={12}
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            className="field font-mono uppercase tracking-[0.18em]"
-            placeholder="XXXX-XXXX"
           />
         </label>
       </div>

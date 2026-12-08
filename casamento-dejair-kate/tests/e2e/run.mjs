@@ -49,16 +49,16 @@ console.log("\nAPI — confirmação de presença");
 let rsvpCookie = "";
 let guests = [];
 await check("convite inexistente é recusado com mensagem educada", async () => {
-  const r = await api("/api/rsvp/lookup", { body: { name: "Penetra da Silva", code: "ZZZZ-ZZZZ" } });
+  const r = await api("/api/rsvp/lookup", { body: { name: "Penetra da Silva" } });
   assert.equal(r.status, 404);
   assert.match((await r.json()).error, /fale com os noivos/);
 });
-await check("nome que não está no convite é recusado (mesmo com código certo)", async () => {
-  const r = await api("/api/rsvp/lookup", { body: { name: "Carlos Penetra", code: "SILVA234" } });
+await check("nome que não está na lista é recusado", async () => {
+  const r = await api("/api/rsvp/lookup", { body: { name: "Carlos Penetra" } });
   assert.equal(r.status, 404);
 });
-await check("nome + código corretos abrem apenas as pessoas do convite", async () => {
-  const r = await api("/api/rsvp/lookup", { body: { name: "joao silva", code: "silv-a234" } });
+await check("nome e sobrenome abrem apenas as pessoas do convite", async () => {
+  const r = await api("/api/rsvp/lookup", { body: { name: "joao silva" } });
   assert.equal(r.status, 200);
   const data = await r.json();
   guests = data.invite.guests;
@@ -87,11 +87,11 @@ await check("requisição vinda de outro site é bloqueada (CSRF)", async () => 
 await check("tentativas repetidas são bloqueadas temporariamente", async () => {
   const ip = freshIp();
   let last;
-  for (let i = 0; i < 9; i++) last = await api("/api/rsvp/lookup", { body: { name: "Robo", code: `AAAA${1000 + i}` }, ip });
+  for (let i = 0; i < 9; i++) last = await api("/api/rsvp/lookup", { body: { name: `Robo Teste${i}` }, ip });
   assert.equal(last.status, 429);
 });
 await check("campo-isca preenchido por robô é rejeitado", async () => {
-  const r = await api("/api/rsvp/lookup", { body: { name: "João", code: "SILVA234", website: "http://spam" } });
+  const r = await api("/api/rsvp/lookup", { body: { name: "João Silva", website: "http://spam" } });
   assert.equal(r.status, 400);
 });
 
@@ -149,9 +149,8 @@ await check("convidado não encontrado recebe orientação", async () => {
   const page = await ctx.newPage();
   await page.goto(`${BASE}/#confirmar`);
   await page.getByLabel("Seu nome completo").fill("Alguém Sem Convite");
-  await page.getByLabel("Código do convite").fill("ABCD-EFGH");
   await page.getByRole("button", { name: "Buscar meu convite" }).click();
-  await page.getByRole("alert").getByText(/Não encontramos um convite/).waitFor({ timeout: 10000 });
+  await page.getByRole("alert").getByText(/Não encontramos esse nome/).waitFor({ timeout: 10000 });
   if (SHOTS) await page.locator("#confirmar").screenshot({ path: `${SHOTS}/rsvp-erro-mobile.png` });
   await ctx.close();
 });
@@ -192,7 +191,7 @@ await check("noivos veem a confirmação e criam um convite", async () => {
   await page.getByRole("button", { name: "+ Liberar vaga de acompanhante" }).click();
   await page.getByRole("button", { name: "Salvar convite" }).click();
   await page.getByRole("heading", { name: "Família Teste E2E" }).waitFor({ timeout: 10000 });
-  await page.getByPlaceholder("Buscar por nome, convite ou código").fill("silva");
+  await page.getByPlaceholder("Buscar por nome ou convite").fill("silva");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/painel.png`, fullPage: true });
   await ctx.close();
 });

@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { errorJson, handleError, ipKey, json, readJson, sameOrigin, wait } from "@/lib/server/http";
 import { currentHits, pruneRateLimits, registerHit } from "@/lib/server/rate-limit";
-import { findInviteByNameAndCode, findInviteByToken } from "@/lib/server/rsvp";
+import { findInviteByName, findInviteByToken } from "@/lib/server/rsvp";
+import type { PublicInvite } from "@/lib/types";
 import { RSVP_COOKIE, RSVP_SESSION_MINUTES, cookieOptions, signRsvpSession } from "@/lib/server/session";
 
 const WINDOW = 15 * 60; // 15 minutos
@@ -13,7 +14,6 @@ const bodySchema = z.union([
   z.object({ token: z.string().min(1).max(80) }),
   z.object({
     name: z.string().trim().min(2).max(120),
-    code: z.string().trim().min(4).max(20),
     // Campo-isca invisível: robôs costumam preenchê-lo.
     website: z.string().max(0).optional(),
   }),
@@ -36,19 +36,32 @@ export async function POST(req: NextRequest) {
 
     const parsed = bodySchema.safeParse(await readJson(req, 4_000));
     if (!parsed.success) {
-      return errorJson("Preencha seu nome completo e o código do convite.", 400, "invalid");
+      return errorJson("Digite seu nome e sobrenome, como estão no convite.", 400, "invalid");
     }
 
-    const found =
-      "token" in parsed.data
-        ? await findInviteByToken(parsed.data.token)
-        : await findInviteByNameAndCode(parsed.data.name, parsed.data.code);
+    let found: { id: string; invite: PublicInvite } | null = null;
+    let ambiguous = false;
+    if ("token" in parsed.data) {
+      found = await findInviteByToken(parsed.data.token);
+    } else {
+      const result = await findInviteByName(parsed.data.name);
+      if (result.status === "found") found = result;
+      ambiguous = result.status === "ambiguous";
+    }
+
+    if (ambiguous) {
+      return errorJson(
+        "Há mais de um convidado com esse nome. Digite seu nome completo, com o nome do meio, ou fale com os noivos.",
+        409,
+        "ambiguous",
+      );
+    }
 
     if (!found) {
       await registerHit(failKey, WINDOW);
       await wait(350 + Math.random() * 300); // desacelera tentativas automáticas
       return errorJson(
-        "Não encontramos um convite com esses dados. Confira o nome e o código impressos no seu convite — se o problema continuar, fale com os noivos.",
+        "Não encontramos esse nome na lista. Digite nome e sobrenome como estão no convite. Se o problema continuar, fale com os noivos.",
         404,
         "not_found",
       );

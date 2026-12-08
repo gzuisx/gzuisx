@@ -9,7 +9,7 @@ Site da renovação de votos de **Dejair & Kate** (25 anos de casamento), com co
 | Para quem | O quê |
 | --- | --- |
 | Convidados | Hero com a nova foto, contagem regressiva, convite, local com Google Maps/Waze/agenda, retratos, confirmação de presença e lista de presentes com Pix |
-| Noivos | `/admin`: convites por família/grupo, acompanhantes, códigos e links individuais, envio pelo WhatsApp, importação/exportação CSV, confirmações em tempo real |
+| Noivos | `/admin`: convites por família/grupo, acompanhantes, links individuais, envio pelo WhatsApp, importação/exportação CSV, confirmações em tempo real |
 
 ---
 
@@ -26,17 +26,18 @@ Estes dados **não estavam disponíveis** nos prints do site antigo (e o site an
 ## Como funciona a confirmação de presença (lista fechada)
 
 ```
-Convidado ──► nome + código (ou link individual) ──► servidor valida no banco
+Convidado ──► nome e sobrenome (ou link individual) ──► servidor valida no banco
           ◄── só as pessoas daquele convite ◄──────────────┘
           ──► marca quem vai / não vai ──► servidor confere CADA pessoa ──► grava com data/hora
 ```
 
-- Cada convite (família/pessoa) tem um **código curto** (`K7MP-Q2XA`, para digitar junto com o nome) e um **link individual** com token longo (`https://site/#convite=...`). O token fica depois do `#`, então nunca chega aos logs do servidor, e some da barra de endereço assim que o site abre.
+- O convidado digita **nome e sobrenome**. O servidor procura esse nome entre as pessoas cadastradas (sem acento e sem diferenciar maiúsculas; o primeiro nome e o último sobrenome precisam bater) e abre o convite inteiro, com todos que foram chamados juntos. Só o primeiro nome não basta. Se dois convidados tiverem o mesmo nome e sobrenome, o site pede o nome do meio.
+- Cada convite também tem um **link individual** opcional com token longo (`https://site/#convite=...`). O token fica depois do `#`, então nunca chega aos logs do servidor, e some da barra de endereço assim que o site abre.
 - O convidado **só vê as pessoas do próprio convite** e não consegue criar pessoas: vagas de acompanhante são liberadas pelos noivos no painel; o convidado só preenche o nome.
 - Toda validação acontece **no servidor** (rotas `/api/rsvp/*`). O navegador nunca recebe a lista de convidados, e a sessão de confirmação é um cookie `HttpOnly` assinado que expira em 30 min.
 - Respostas são por pessoa (sem duplicidade); reenviar **atualiza** a resposta. Tudo fica no histórico (`rsvp_events`) com data e hora.
 - **Prazo:** depois de 10/02/2027, alterações são bloqueadas (os noivos ainda podem ajustar pelo painel).
-- **Anti-robô:** limite de tentativas por IP (guardado só como hash), campo-isca invisível, atraso em erros e mensagens que não revelam se o erro foi no nome ou no código.
+- **Anti-robô:** limite de tentativas por IP (guardado só como hash), campo-isca invisível, atraso em erros e mensagens de erro genéricas.
 
 ## Segurança e LGPD
 
@@ -76,7 +77,7 @@ Rodar de novo com o mesmo e-mail redefine a senha. Para remover um acesso: `dele
 
 ## Cadastrando convidados
 
-**Pelo painel** (`/admin` → **+ Novo convite**): dê um nome ao convite ("Família Silva"), adicione cada pessoa e, se quiserem permitir acompanhante, clique em **Liberar vaga de acompanhante**. O código e o link são gerados ao salvar.
+**Pelo painel** (`/admin` → **+ Novo convite**): dê um nome ao convite ("Família Silva"), adicione cada pessoa e, se quiserem permitir acompanhante, clique em **Liberar vaga de acompanhante**. O link pessoal é gerado ao salvar.
 
 **Por planilha** (`/admin` → **Importar CSV**): use o modelo [`docs/modelo-convidados.csv`](docs/modelo-convidados.csv). Uma linha por pessoa; linhas com o mesmo `convite` viram uma família.
 
@@ -89,9 +90,9 @@ Rodar de novo com o mesmo e-mail redefine a senha. Para remover um acesso: `dele
 
 No Excel/Google Planilhas: **Arquivo → Salvar como/Baixar → CSV**. Convites com nome já existente são ignorados (para não duplicar).
 
-**Enviando os convites:** em cada convite, **Enviar no WhatsApp** abre a conversa com uma mensagem pronta contendo o link pessoal e o código; **Copiar link** copia só o link.
+**Enviando os convites:** em cada convite, **Enviar no WhatsApp** abre a conversa com uma mensagem pronta contendo o link pessoal; **Copiar link** copia só o link.
 
-**Acompanhando:** o painel atualiza sozinho a cada 15 s. Filtros por situação e grupo, busca por nome/código e **Exportar CSV** (abre no Excel com acentos corretos).
+**Acompanhando:** o painel atualiza sozinho a cada 15 s. Filtros por situação e grupo, busca por nome e **Exportar CSV** (abre no Excel com acentos corretos).
 
 ---
 
@@ -105,7 +106,7 @@ ADMIN_PASSWORD=senha-teste-123 npm run admin:create -- noivos@example.com
 npm run dev                          # http://localhost:3000
 ```
 
-Convites de demonstração: **Família Silva** (nome "João Silva", código `SILV-A234`, ou link `/#convite=demo-silva-0000000000000000`) e **Ana Souza** (código `ANAS-Z789`, com vaga de acompanhante). Não rode `--demo` em produção.
+Convites de demonstração: **Família Silva** (digite "João Silva", ou abra `/#convite=demo-silva-0000000000000000`) e **Ana Souza** (com vaga de acompanhante). Não rode `--demo` em produção.
 
 Postgres local rápido: `docker run -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16` → `DATABASE_URL=postgres://postgres:dev@localhost:5432/postgres`.
 
