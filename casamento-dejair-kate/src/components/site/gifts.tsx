@@ -7,7 +7,28 @@ import { formatBRL } from "@/lib/text";
 import { Hibiscus, Monstera, Plumeria, Sunburst } from "@/components/botanicals/botanicals";
 import { TornEdge } from "@/components/ui/edges";
 
-const gifts: readonly Gift[] = wedding.gifts.items;
+/**
+ * Lista embaralhada (pedido dos noivos: nada de ordem por preço).
+ * Embaralhamento com semente fixa, para a ordem ser a mesma no servidor e no
+ * navegador e não mudar a cada visita.
+ */
+function shuffled<T>(items: readonly T[], seed: number): T[] {
+  const out = [...items];
+  let t = seed;
+  const rand = () => {
+    t = (t + 0x6d2b79f5) | 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+const GIFT_ORDER_SEED = 2603;
+const gifts: readonly Gift[] = shuffled(wedding.gifts.items, GIFT_ORDER_SEED);
 const pix = wedding.gifts.pix;
 const pixReady = Boolean(pix.key && pix.receiverName && pix.city);
 
