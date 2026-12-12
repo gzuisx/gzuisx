@@ -112,6 +112,7 @@ function GiftCheckout({
   const [step, setStep] = useState<Step>(giver ? "pay" : "who");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
   const [thanks, setThanks] = useState<{ text: string; mailed: boolean } | null>(null);
 
   const saveGiver = (e: React.FormEvent<HTMLFormElement>) => {
@@ -125,7 +126,9 @@ function GiftCheckout({
     }
     setError(null);
     onGiver({ name, email });
-    setStep("pay");
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.value === "card") void payByCard({ name, email }, "who");
+    else setStep("pay");
   };
 
   const confirm = async () => {
@@ -148,22 +151,24 @@ function GiftCheckout({
     }
   };
 
-  const payByCard = async () => {
-    if (!giver) return setStep("who");
-    setStep("sending");
+  const payByCard = async (who: Giver | null = giver, back: Step = "pay") => {
+    if (!who) return setStep("who");
+    setCardBusy(true);
+    setStep(back === "who" ? "who" : "sending");
     setError(null);
     try {
       const res = await fetch("/api/gifts/card", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ giftId: gift.id, name: giver.name, email: giver.email, message: message.trim() || undefined }),
+        body: JSON.stringify({ giftId: gift.id, name: who.name, email: who.email, message: message.trim() || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.url) throw new Error(data.error || "Não foi possível abrir o pagamento no cartão agora.");
       window.location.assign(data.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível abrir o pagamento no cartão agora.");
-      setStep("pay");
+      setCardBusy(false);
+      setStep(back);
     }
   };
 
@@ -186,7 +191,7 @@ function GiftCheckout({
   if (step === "who") {
     return (
       <form onSubmit={saveGiver} className="mt-6 space-y-4">
-        <p className="text-ink-soft">Antes do Pix, conte para os noivos quem está dando este presente.</p>
+        <p className="text-ink-soft">Conte para os noivos quem está dando este presente e escolha como quer pagar.</p>
         <label className="block">
           <span className="mb-1.5 block text-[0.92rem] font-semibold">Seu nome completo</span>
           <input name="giver-name" required minLength={3} maxLength={120} autoComplete="name" autoCapitalize="words" className="field" defaultValue={giver?.name} placeholder="Ex.: Maria da Silva" />
@@ -200,11 +205,25 @@ function GiftCheckout({
             {error}
           </p>
         )}
-        <button type="submit" className="btn w-full">
-          Continuar para o Pix
-        </button>
+        <label className="block">
+          <span className="mb-1.5 block text-[0.92rem] font-semibold">
+            Recado para os noivos <span className="font-normal text-ink-mute">(opcional)</span>
+          </span>
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={600} rows={2} className="field resize-none" />
+        </label>
+        <div className={cardEnabled ? "grid gap-3 sm:grid-cols-2" : ""}>
+          <button type="submit" name="method" value="pix" disabled={cardBusy} className="btn w-full">
+            {cardEnabled ? "Pagar com Pix" : "Continuar para o Pix"}
+          </button>
+          {cardEnabled && (
+            <button type="submit" name="method" value="card" disabled={cardBusy} className="btn w-full">
+              {cardBusy ? "Abrindo o pagamento…" : "Pagar no cartão de crédito"}
+            </button>
+          )}
+        </div>
         <p className="text-[0.82rem] leading-relaxed text-ink-mute">
           Usamos seu nome e e-mail só para avisar os noivos do presente e para mandar o seu agradecimento.
+          {cardEnabled && " No cartão, o pagamento é feito no ambiente seguro da InfinitePay."}
         </p>
       </form>
     );
@@ -241,22 +260,16 @@ function GiftCheckout({
       </div>
 
       <div className="mt-6 border-t border-dashed border-ink/25 pt-5">
-        <label className="block">
-          <span className="mb-1.5 block text-[0.92rem] font-semibold">
-            Recado para os noivos <span className="font-normal text-ink-mute">(opcional)</span>
-          </span>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={600} rows={2} className="field resize-none" />
-        </label>
         {error && (
           <p role="alert" className="mt-3 border-l-[3px] border-hibisco bg-blush/60 px-4 py-2.5 text-[0.95rem]">
             {error}
           </p>
         )}
-        <button type="button" onClick={confirm} disabled={step === "sending"} className="btn mt-4 w-full">
+        <button type="button" onClick={confirm} disabled={step === "sending"} className="btn w-full">
           {step === "sending" ? "Enviando…" : "Já fiz o Pix"}
         </button>
         {cardEnabled && (
-          <button type="button" onClick={payByCard} disabled={step === "sending"} className="btn btn-ghost mt-3 w-full">
+          <button type="button" onClick={() => void payByCard()} disabled={step === "sending"} className="btn btn-ghost mt-3 w-full">
             Prefiro pagar no cartão de crédito
           </button>
         )}
@@ -455,13 +468,15 @@ export function Gifts({ cardEnabled = false }: { cardEnabled?: boolean }) {
           <div className="relative px-6 pb-8 pt-7 sm:px-9 sm:pb-10">
             <Hibiscus className="pointer-events-none absolute -right-4 -top-5 w-24 rotate-12" />
             <Plumeria className="pointer-events-none absolute right-16 top-10 w-9" />
-            <button type="button" onClick={close} className="absolute left-3 top-3 grid size-11 place-items-center text-ink-soft" aria-label="Fechar">
-              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
-                <path d="M2 2 L18 18 M18 2 L2 18" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-            </button>
+            <div className="sticky top-3 z-20 -mx-3 -mt-4 h-0">
+              <button type="button" onClick={close} className="grid size-11 place-items-center rounded-full bg-paper/90 text-ink-soft shadow-[0_1px_6px_rgb(42_23_32/0.15)]" aria-label="Fechar">
+                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
+                  <path d="M2 2 L18 18 M18 2 L2 18" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
 
-            <p className="kicker mt-6 text-papaia-deep">Seu presente</p>
+            <p className="kicker mt-11 text-papaia-deep">Seu presente</p>
             <h3 id="presente-nome" className="display-soft mt-2 pr-16 text-[2rem] leading-tight">
               {selected.name}
             </h3>
