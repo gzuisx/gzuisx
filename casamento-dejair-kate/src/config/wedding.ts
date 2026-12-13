@@ -133,7 +133,7 @@ export const wedding = {
   },
 
   gifts: {
-    intro: "Escolha um presente e pague por Pix no app do seu banco.",
+    intro: "Escolha um presente e pague por Cartão de Crédito ou Pix no app do seu banco.",
     /**
      * Agradecimento mostrado na tela depois do pagamento e enviado por e-mail
      * a quem presenteou (texto dos noivos). Pode usar {nome} e {presente}.

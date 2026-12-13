@@ -388,7 +388,7 @@ export function Gifts({ cardEnabled = false }: { cardEnabled?: boolean }) {
               <p className="text-[1.1rem] text-ink-soft">{wedding.gifts.intro}</p>
               <p className="mt-2 flex items-center gap-2 text-[0.92rem] text-ink-mute">
                 <Sunburst className="size-3.5 shrink-0" />
-                Toque em um presente para ver o QR Code e o Pix copia e cola.
+                Toque em um presente para escolher como pagar: cartão de crédito ou Pix.
               </p>
             </div>
           </div>
