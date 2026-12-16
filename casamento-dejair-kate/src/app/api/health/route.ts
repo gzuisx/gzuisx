@@ -5,7 +5,9 @@ import { query } from "@/lib/server/db";
 export async function GET() {
   await connection();
   try {
-    await query("select 1");
+    // Lê uma tabela de verdade: também serve de "sinal de vida" diário (cron)
+    // para o Supabase gratuito não pausar o banco por inatividade.
+    await query("select count(*) from invites");
     return Response.json({ ok: true, db: "ok" }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
     const code = (err as { code?: string }).code ?? "erro";

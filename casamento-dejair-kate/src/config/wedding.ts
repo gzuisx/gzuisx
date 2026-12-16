@@ -157,7 +157,7 @@ export const wedding = {
   gifts: {
     title: "Lista de Presentes",
     /** Frase dos noivos logo abaixo do título. */
-    lead: "O nosso maior presente é ter vocês com a gente neste dia, mas se quiserem nos presentear, preparamos uma lista com muito carinho.",
+    lead: "O nosso maior presente é ter vocês com a gente neste dia, mas se quiserem nos presentear preparamos uma lista com muito carinho",
     intro: "Escolha um presente e pague por Cartão de Crédito ou Pix no app do seu banco.",
     /**
      * Agradecimento mostrado na tela depois do pagamento e enviado por e-mail
