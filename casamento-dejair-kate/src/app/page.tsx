@@ -7,6 +7,7 @@ import { Hero } from "@/components/site/hero";
 import { Invitation } from "@/components/site/invitation";
 import { Nav } from "@/components/site/nav";
 import { Rsvp } from "@/components/site/rsvp";
+import { Story } from "@/components/site/story";
 import { RevealObserver } from "@/components/ui/reveal";
 
 export default function Home() {
@@ -20,6 +21,7 @@ export default function Home() {
         <Hero />
         <Countdown />
         <Invitation />
+        <Story />
         <Details />
         <Gallery />
         <Rsvp />

@@ -379,10 +379,16 @@ export function Gifts({ cardEnabled = false }: { cardEnabled?: boolean }) {
         <div className="relative mx-auto max-w-6xl">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
-              <p className="kicker reveal text-hibisco-deep">Lista de presentes</p>
+              <p className="kicker reveal text-hibisco-deep">Para brindar os próximos 25</p>
               <h2 id="presentes-titulo" className="reveal display-soft mt-3 text-[clamp(2.8rem,9vw,5.2rem)] leading-[0.95]">
-                Para brindar os <em className="text-hibisco-deep">próximos 25</em>
+                {wedding.gifts.title.split(" ").slice(0, -1).join(" ")}{" "}
+                <em className="text-hibisco-deep">{wedding.gifts.title.split(" ").slice(-1)}</em>
               </h2>
+              {wedding.gifts.lead && (
+                <p className="reveal mt-6 max-w-xl border-l-[3px] border-hibisco pl-5 font-display text-[1.35rem] leading-snug text-ink sm:text-[1.5rem]">
+                  “{wedding.gifts.lead}”
+                </p>
+              )}
             </div>
             <div className="reveal lg:col-span-5 lg:pb-3">
               <p className="text-[1.1rem] text-ink-soft">{wedding.gifts.intro}</p>

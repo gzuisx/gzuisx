@@ -75,9 +75,6 @@ export function Invitation() {
                 {p}
               </p>
             ))}
-            {wedding.story.map((p) => (
-              <p key={p}>{p}</p>
-            ))}
           </div>
 
           <p

@@ -43,8 +43,26 @@ export function Details() {
                 </p>
               </Row>
               <Row label="Horário" delay={60}>
-                <p className="font-display text-[1.7rem] leading-tight text-ink">{wedding.date.time}</p>
-                <p className="mt-1 text-[0.95rem] text-ink-soft">Horário de Brasília</p>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+                  <div>
+                    <p className="font-display text-[1.7rem] leading-tight text-ink">{wedding.date.time}</p>
+                    <p className="mt-1 text-[0.95rem] text-ink-soft">Horário de Brasília</p>
+                  </div>
+                  {wedding.timeNote && (
+                    <p
+                      role="note"
+                      className="relative max-w-[17rem] rounded-2xl bg-paper px-4 py-3 text-[0.95rem] font-medium leading-snug text-ink shadow-[0_12px_24px_-16px_rgba(42,23,32,.6)]"
+                    >
+                      {/* ponta do balão: para cima no celular, para a esquerda no computador */}
+                      <span
+                        aria-hidden
+                        className="absolute -top-1.5 left-8 size-3.5 rotate-45 bg-paper sm:-left-1.5 sm:top-1/2 sm:-translate-y-1/2"
+                      />
+                      <span aria-hidden className="mr-1.5">⏰</span>
+                      {wedding.timeNote}
+                    </p>
+                  )}
+                </div>
               </Row>
               <Row label="Local" delay={120}>
                 <p className="font-display text-[1.7rem] leading-tight text-ink">{v.name}</p>
@@ -54,6 +72,18 @@ export function Details() {
                   {v.city} – {v.state}
                 </p>
               </Row>
+              {wedding.dressCode && (
+                <Row label="Traje" delay={150}>
+                  <p className="font-display text-[1.7rem] leading-tight text-ink">{wedding.dressCode.name}</p>
+                  <p className="mt-3 inline-flex items-center gap-3 rounded-full bg-paper/80 py-1.5 pl-1.5 pr-4 text-[0.98rem] text-ink-soft">
+                    {/* bolinha branca riscada: branco é só da noiva */}
+                    <span aria-hidden className="relative size-7 shrink-0 rounded-full bg-white shadow-[inset_0_0_0_1px_rgba(42,23,32,.25)]">
+                      <span className="absolute inset-y-[-2px] left-1/2 w-[2px] -translate-x-1/2 rotate-45 bg-hibisco" />
+                    </span>
+                    {wedding.dressCode.note}
+                  </p>
+                </Row>
+              )}
               {wedding.reception && (
                 <Row label="Recepção" delay={180}>
                   <p className="font-display text-[1.7rem] leading-tight text-ink">{wedding.reception.name}</p>

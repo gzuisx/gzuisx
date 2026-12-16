@@ -86,11 +86,25 @@ export const wedding = {
   },
 
   /**
-   * PENDENTE (opcional) — história do casal em parágrafos curtos.
-   * O site original não trazia esse texto. Quando vazio, a seção mostra
-   * apenas o convite.
+   * Seção "Nossa história" (texto enviado pelos noivos em 15/12/2026).
+   * Quando `paragraphs` fica vazio, a seção some do site.
    */
-  story: [] as string[],
+  story: {
+    title: "Tudo se iniciou em uma troca de olhares à beira-mar.",
+    paragraphs: [
+      "São 32 anos construindo essa linda história, que resultou em uma família linda que Deus formou.",
+    ],
+    years: 32,
+  },
+
+  /** Traje (texto enviado pelos noivos). `null` esconde o bloco. */
+  dressCode: {
+    name: "Esporte fino",
+    note: "Branco é da noiva, o resto capricha na elegância.",
+  } as null | { name: string; note: string },
+
+  /** Balãozinho ao lado do horário da cerimônia. */
+  timeNote: "Sejam pontuais e respeitosos com o horário da cerimônia.",
 
   /**
    * PENDENTE (opcional) — contato dos noivos para quem não encontrar o
@@ -116,6 +130,14 @@ export const wedding = {
       height: 1600,
       focus: "60% 38%",
     } satisfies Photo,
+    /** Seção "Nossa história": a família de mãos dadas na praia. */
+    family: {
+      src: "/fotos/dejair-kate-familia-praia.jpg",
+      alt: "Dejair e Kate caminham de mãos dadas com a família pela beira da praia",
+      width: 1280,
+      height: 853,
+      focus: "50% 40%",
+    } satisfies Photo,
     /** Seção de confirmação: os dois caminhando de mãos dadas em direção a quem vê. */
     rsvp: {
       src: "/fotos/dejair-kate-caminhando.jpg",
@@ -133,6 +155,9 @@ export const wedding = {
   },
 
   gifts: {
+    title: "Lista de Presentes",
+    /** Frase dos noivos logo abaixo do título. */
+    lead: "O nosso maior presente é ter vocês com a gente neste dia, mas se quiserem nos presentear, preparamos uma lista com muito carinho.",
     intro: "Escolha um presente e pague por Cartão de Crédito ou Pix no app do seu banco.",
     /**
      * Agradecimento mostrado na tela depois do pagamento e enviado por e-mail
