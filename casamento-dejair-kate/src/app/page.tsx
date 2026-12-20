@@ -5,6 +5,7 @@ import { Gallery } from "@/components/site/gallery";
 import { Gifts } from "@/components/site/gifts";
 import { Hero } from "@/components/site/hero";
 import { Invitation } from "@/components/site/invitation";
+import { Music } from "@/components/site/music";
 import { Nav } from "@/components/site/nav";
 import { Rsvp } from "@/components/site/rsvp";
 import { Story } from "@/components/site/story";
@@ -28,6 +29,7 @@ export default function Home() {
         <Gifts cardEnabled={Boolean(process.env.INFINITEPAY_HANDLE)} />
       </main>
       <Footer />
+      <Music />
       <RevealObserver />
     </>
   );

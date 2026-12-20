@@ -103,6 +103,16 @@ export const wedding = {
     note: "Branco é da noiva, o resto capricha na elegância.",
   } as null | { name: string; note: string },
 
+  /**
+   * Música do site (vídeo do YouTube escolhido pelos noivos). O botão
+   * flutuante toca só quando o convidado pede: navegadores bloqueiam som
+   * automático. `null` esconde o botão.
+   */
+  music: {
+    youtubeId: "BVGs1N1gDTk",
+    title: "Stand by Me (instrumental, sax)",
+  } as null | { youtubeId: string; title: string },
+
   /** Balãozinho ao lado do horário da cerimônia. */
   timeNote: "Sejam pontuais e respeitosos com o horário da cerimônia.",
 
