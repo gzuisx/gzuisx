@@ -110,7 +110,7 @@ export const wedding = {
    */
   music: {
     /** Arquivo de áudio próprio em /public/musica (toca nativo, inclusive no iPhone). */
-    src: null as string | null,
+    src: "/musica/stand-by-me.mp3" as string | null,
     /** Plano B enquanto não houver arquivo: vídeo do YouTube. */
     youtubeId: "BVGs1N1gDTk",
     title: "Stand by Me (instrumental, sax)",
