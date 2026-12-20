@@ -60,6 +60,61 @@ type Status = "idle" | "loading" | "playing" | "paused" | "tap" | "blocked";
  */
 export function Music() {
   const music = wedding.music;
+  if (!music) return null;
+  if (music.src) return <NativeMusic src={music.src} title={music.title} />;
+  if (music.youtubeId) return <YouTubeMusic youtubeId={music.youtubeId} title={music.title} />;
+  return null;
+}
+
+const pill =
+  "fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-hibisco py-2.5 pl-3 pr-4 text-[0.88rem] font-semibold text-paper shadow-[0_14px_30px_-12px_rgba(42,23,32,.6)] transition-transform hover:scale-105 sm:bottom-6 sm:right-6";
+
+function NoteIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="currentColor">
+      <path d="M9 18.5a3 3 0 1 1-2-2.83V5.5l12-2.5v12.5a3 3 0 1 1-2-2.83V6.6L9 8.27z" />
+    </svg>
+  );
+}
+
+/** Áudio próprio do site: um toque e toca, repetindo, sem sair da página. */
+function NativeMusic({ src, title }: { src: string; title: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const toggle = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (a.paused) void a.play().catch(() => setPlaying(false));
+    else a.pause();
+  };
+  return (
+    <>
+      <audio
+        ref={audio}
+        src={src}
+        loop
+        preload="none"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <button type="button" onClick={toggle} className={pill} aria-pressed={playing} aria-label={playing ? `Pausar música: ${title}` : `Tocar música: ${title}`}>
+        {playing ? (
+          <span aria-hidden className="flex h-[18px] items-end gap-[3px]">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="w-[3px] animate-pulse rounded-sm bg-current" style={{ height: `${8 + i * 4}px`, animationDelay: `${i * 0.2}s` }} />
+            ))}
+          </span>
+        ) : (
+          <NoteIcon />
+        )}
+        {playing ? "Pausar música" : "Tocar música"}
+      </button>
+    </>
+  );
+}
+
+function YouTubeMusic({ youtubeId, title }: { youtubeId: string; title: string }) {
+  const music = { youtubeId, title };
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const ready = useRef(false);
@@ -102,9 +157,7 @@ export function Music() {
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [music]);
-
-  if (!music) return null;
+  }, [youtubeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const play = () => {
     setOpen(true);

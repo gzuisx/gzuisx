@@ -109,9 +109,12 @@ export const wedding = {
    * automático. `null` esconde o botão.
    */
   music: {
+    /** Arquivo de áudio próprio em /public/musica (toca nativo, inclusive no iPhone). */
+    src: null as string | null,
+    /** Plano B enquanto não houver arquivo: vídeo do YouTube. */
     youtubeId: "BVGs1N1gDTk",
     title: "Stand by Me (instrumental, sax)",
-  } as null | { youtubeId: string; title: string },
+  } as null | { src: string | null; youtubeId: string | null; title: string },
 
   /** Balãozinho ao lado do horário da cerimônia. */
   timeNote: "Sejam pontuais e respeitosos com o horário da cerimônia.",
